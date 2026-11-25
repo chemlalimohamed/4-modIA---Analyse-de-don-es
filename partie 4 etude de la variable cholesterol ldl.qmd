@@ -1,0 +1,62 @@
+---
+title: "partie 4 etude de la variable cholesterol ldl"
+format: html
+---
+
+```{r}
+library(ellipse)
+library(leaps)
+library(MASS)
+library(corrplot)
+library(glmnet)
+library(coefplot)
+library(ggplot2)  
+library(gridExtra)
+library(ggfortify)
+library(plotly)   
+library(reshape2)
+```
+
+```{r}
+df = read.table("data.txt", header=TRUE)
+quanti = df[c(1, 3, 4, 5, 6, 7, 8, 9, 10)]
+
+modele.complet = lm(quanti$Cholesterol_LDL ~ ., data = quanti)
+```
+
+```{r}
+summary(modele.complet)
+```
+
+```{r}
+aic = stepAIC(modele.complet)
+
+aic
+```
+
+```{r}
+modele.aic = lm(quanti$Cholesterol_LDL ~ quanti$Cholesterol_Total + quanti$BMI + quanti$Cholesterol_HDL, data = quanti)
+summary(modele.aic)
+anova(modele.aic, modele.complet)
+```
+
+```{r}
+plot(modele.aic$residuals)
+autoplot(modele.complet)
+autoplot(modele.aic)
+```
+
+```{r}
+d2 = df[c(1, 3, 4, 5, 6, 7, 9, 10)]
+
+mod.complet <- lm(d2$Cholesterol_LDL ~ . , data = d2)
+
+summary(mod.complet)
+```
+
+mentionner le r2 dans l'interpretation
+
+```{r}
+
+mod2 <- stepAIC(mod.complet)
+```

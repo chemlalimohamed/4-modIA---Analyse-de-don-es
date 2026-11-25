@@ -28,16 +28,13 @@ library(reticulate)
 ```{r}
 Data = read.table("Data_Projet_4modIA_2627.txt", header=TRUE)
 head(Data)
-```
-
-
-```{r}
-#| echo: false
 dim(Data)
 ```
 
 ```{r}
 #| echo: false
+# `Smoking_Status` et `Physical_Activity_Level` sont traitées comme qualitatives, pas comme quantitatives.
+
 Data$Smoking_Status <- as.factor(Data$Smoking_Status)
 Data$Physical_Activity_Level <- as.factor(Data$Physical_Activity_Level)
 Data$Alcohol_Consumption <- as.factor(Data$Alcohol_Consumption)
@@ -50,7 +47,7 @@ summary(Data)
 Data_quanti <- Data[, sapply(Data, is.numeric)]
 Data_quanti
 
-Data_quali <- Data[, sapply(Data, is.factor)]
+Data_quali <- Data[, c("Gender", "Smoking_Status", "Physical_Activity_Level",                       "Alcohol_Consumption", "Family_History", "Heart_Disease_Risk")]
 Data_quali
 ```
 
@@ -58,23 +55,92 @@ Data_quali
 #| echo: false
 apply(Data_quanti, 2, mean)
 apply(Data_quanti, 2, sd)
+apply(Data_quanti, 2, var)
 ```
+
 ```{r}
 #| echo: false
 boxplot(Data_quanti, main="Distribution des varibles", col="lightblue")
 
 boxplot(scale(Data_quanti, center=TRUE, scale=TRUE), main="Distribution des varibles (centrées et réduites)", col="lightblue")
 ```
+
 ```{r}
-On observe beaucoup d outliers pour les variables Weight_kg, BMI et Cholesterol_HDL.
+# Nombre d'outliers
+length(boxplot.stats(Data$Weight_kg)$out)
+length(boxplot.stats(Data$BMI)$out)
+length(boxplot.stats(Data$Cholesterol_HDL)$out)
+
+# Pourcentage d'outliers
+100 * length(boxplot.stats(Data$Weight_kg)$out) / nrow(Data)
+100 * length(boxplot.stats(Data$BMI)$out) / nrow(Data)
+100 * length(boxplot.stats(Data$Cholesterol_HDL)$out) / nrow(Data)
+
+# On observe quelques outliers pour Weight_kg (28, soit 1,3 %), BMI (30, soit 1,4 %) et Cholesterol_HDL (8, soit 0,4 %). Ils sont peu nombreux, donc on les garde dans l'analyse.
 ```
 
 ```{r}
 #| echo: false
 corrplot(cor(Data_quanti),method="ellipse")
 ```
-```{r}
-#| echo: false
-On observe que les variables Weight_kg/BMI, Diastolic/Syntolic et Cholesterol_LDL/Cholesterol_Total sont très corrélés positivement.
-
+On observe que les variables Weight_kg/BMI, Diastolic/Systolic et Cholesterol_LDL/Cholesterol_Total sont très corrélées positivement.
+ 
 Les variables Weight_kg et Cholesterol_HDL sont corrélées négativement.
+
+## ACM
+ 
+`Heart_Disease_Risk` (6e colonne) est en variable supplémentaire : c'est la cible, elle ne construit pas les axes.
+
+```{r}
+res.mca <- MCA(Data_quali, quali.sup = 6, graph = FALSE)
+ 
+res.mca$eig
+fviz_screeplot(res.mca, addlabels = TRUE)
+```
+```{r}
+fviz_mca_var(res.mca, repel = TRUE, col.var = "contrib")
+fviz_contrib(res.mca, choice = "var", axes = 1)
+fviz_contrib(res.mca, choice = "var", axes = 2)
+```
+```{r}
+fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
+fviz_mca_var(res.mca, repel = T)
+```
+```{r}
+reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
+summary(reg.full)
+```
+```{r}
+reg.sans.alcool = glm(Heart_Disease_Risk ~ . - Alcohol_Consumption, data = Data, family = binomial)
+anova(reg.sans.alcool, reg.full, test = "Chisq")
+```
+```{r}
+reg.sans.corps = glm(Heart_Disease_Risk ~ . - Height_cm - Weight_kg - BMI, data = Data, family = binomial)
+anova(reg.sans.corps, reg.full, test = "Chisq")
+```
+```{r}
+reg.sans.total = glm(Heart_Disease_Risk ~ . - Cholesterol_Total, data = Data, family = binomial)
+anova(reg.sans.total, reg.full, test = "Chisq")
+```
+```{r}
+reg.reduit = glm(Heart_Disease_Risk ~ Age + Systolic_BP + Cholesterol_LDL + Smoking_Status +
+                 Physical_Activity_Level + Family_History, data = Data, family = binomial)
+anova(reg.reduit, reg.full, test = "Chisq")
+```
+
+```{r}
+library(MASS)
+
+reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
+reg.step = stepAIC(reg.full, direction = "backward")
+summary(reg.step)
+```
+```{r}
+reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
+reg.step = glm(Heart_Disease_Risk ~ Age + Gender + Height_cm + Weight_kg + Systolic_BP +
+               Cholesterol_Total + Cholesterol_LDL + Smoking_Status +
+               Physical_Activity_Level + Family_History, data = Data, family = binomial)
+
+
+anova(reg.step, reg.full, test = "Chisq")
+```

@@ -3,7 +3,6 @@ title: "ACP"
 format: html
 ---
 
-
 ```{r}
 #| warning: false
 #| message: false
@@ -17,17 +16,15 @@ library(corrplot)
 library(reticulate)
 ```
 
-
 ```{r}
 #| echo: false
 
 df = read.table("data.txt", header=TRUE)
 
 numeric_data = df[-c(11, 12, 13, 14, 15)]
-
 ```
-la variance etant tres diff entre les colonnes, ceux qui ont la variance la plus importante vont influencer les axes factoriaux. donc on decide de faire une acp centrée réduite.
 
+la variance etant tres diff entre les colonnes, ceux qui ont la variance la plus importante vont influencer les axes factoriaux. donc on decide de faire une acp centrée réduite.
 
 ```{r}
 #| echo: false
@@ -40,8 +37,59 @@ fviz_pca_ind(respca,
              habillage = numeric_data$Gender,      
              addEllipses = F)
 ```
+
 ```{r}
 #| echo: false
 fviz_eig(respca, addlabels = T)
 
 ```
+
+les deux premiers axes nous permettent de garder que 57% de l'info ( ce qui est peu ). on peut peut etre rajouter le 3 eme axe pour regarder , faut
+
+et meme
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+library(plotly)
+
+# 1. Extraction des coordonnées des 3 premiers axes
+coords <- as.data.frame(respca$ind$coord[, 1:3])
+coords$Gender <- numeric_data$Gender  # Ajout de la variable qualitative
+
+# 2. Récupération des pourcentages d'inertie pour les titres des axes
+eig <- round(respca$eig[1:3, 2], 1)
+
+# 3. Graphique 3D interactif
+plot_ly(coords, 
+        x = ~Dim.1, 
+        y = ~Dim.2, 
+        z = ~Dim.3, 
+        color = ~Gender,
+        colors = c("#E41A1C", "#377EB8"), # Couleurs personnalisables
+        type = "scatter3d", 
+        mode = "markers",
+        marker = list(size = 4, opacity = 0.8)) %>%
+  layout(
+    title = "ACP - Projection des individus (Axes 1, 2 et 3)",
+    scene = list(
+      xaxis = list(title = paste0("Dim 1 (", eig[1], "%)")),
+      yaxis = list(title = paste0("Dim 2 (", eig[2], "%)")),
+      zaxis = list(title = paste0("Dim 3 (", eig[3], "%)"))
+    )
+  )
+
+# Trouver automatiquement l'indice de la colonne Gender
+idx_gender <- which(names(numeric_data) == "Gender")
+
+# Lancer l'ACP sans afficher les graphiques 2D par défaut (graph = FALSE)
+respca <- PCA(numeric_data, scale.unit = TRUE, quali.sup = idx_gender, graph = FALSE)
+```
+
+\`\`\`{r} #\| echo: false #\| fig-width: 10 #\| fig-height: 4
+
+p12 \<- fviz_pca_ind(respca, axes = c(1, 2), geom = "point", habillage = idx_gender) p13 \<- fviz_pca_ind(respca, axes = c(1, 3), geom = "point", habillage = idx_gender)
+
+grid.arrange(p12, p13, ncol = 2)

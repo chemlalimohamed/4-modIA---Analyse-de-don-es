@@ -17,8 +17,14 @@ library(plotly)
 library(reshape2)
 ```
 
+## Avec Cholesterol total
+
+### Modele complet
+
 ```{r}
 df = read.table("data.txt", header=TRUE)
+cols <- c(2, 12, 13, 14, 15)
+df[cols] <- lapply(df[cols], as.factor)
 quanti = df[c(1, 3, 4, 5, 6, 7, 8, 9, 10)]
 
 modele.complet = lm(quanti$Cholesterol_LDL ~ ., data = quanti)
@@ -27,6 +33,8 @@ modele.complet = lm(quanti$Cholesterol_LDL ~ ., data = quanti)
 ```{r}
 summary(modele.complet)
 ```
+
+### Selection de variable
 
 ```{r}
 aic = stepAIC(modele.complet)
@@ -41,10 +49,34 @@ anova(modele.aic, modele.complet)
 ```
 
 ```{r}
-plot(modele.aic$residuals)
-autoplot(modele.complet)
-autoplot(modele.aic)
+autoplot(modele.complet, which=c(1, 2, 4), label.size = 2)
+autoplot(modele.aic, which=c(1, 2, 4), label.size = 2)
 ```
+
+### Modele complet avec interaction 
+
+```{r}
+modele.complet.interaction = lm(quanti$Cholesterol_LDL ~ .^2, data = quanti)
+summary(modele.complet.interaction)
+```
+
+On gagne pas bcp en R\^2 ( c le meme r2) ca rajoute bcp de complexite et ca complique l'interpretabilité du modele .
+
+```{r}
+aic.interaction = stepAIC(modele.complet.interaction)
+```
+
+```{r}
+modele.int.aic = lm(quanti$Cholesterol_LDL ~ Height_cm + Weight_kg + BMI + Systolic_BP + Diastolic_BP + Cholesterol_Total + Cholesterol_HDL + Height_cm:Systolic_BP + Height_cm:Diastolic_BP + Weight_kg:Systolic_BP + Weight_kg:Diastolic_BP + BMI:Systolic_BP + BMI:Diastolic_BP + BMI:Cholesterol_Total +   Diastolic_BP:Cholesterol_Total + Cholesterol_Total:Cholesterol_HDL, data = quanti )
+
+summary(modele.int.aic)
+```
+
+le r2 augmente de 10-3( ya des variables qui servent a rien et qui bruitent le modele) mais ca reste tjrs un modele assez dur a interpreter.
+
+## Sans cholesterol total 
+
+### Modele complet
 
 ```{r}
 d2 = df[c(1, 3, 4, 5, 6, 7, 9, 10)]
@@ -56,7 +88,88 @@ summary(mod.complet)
 
 mentionner le r2 dans l'interpretation
 
+### Selection de variable
+
 ```{r}
 
 mod2 <- stepAIC(mod.complet)
 ```
+
+### Modele selectionné par AIC
+
+```{r}
+mod.complet2 =  lm(d2$Cholesterol_LDL ~ Systolic_BP + Diastolic_BP + Height_cm + BMI + Age  , data = d2)
+summary(mod.complet2)
+
+```
+
+### Modele avec interaction 
+
+```{r}
+mod.complet2.int =  lm(d2$Cholesterol_LDL ~ .^2 , data = d2)
+summary(mod.complet2.int)
+```
+
+```{r}
+
+modele.sans_chol.aic <- stepAIC(mod.complet2.int)
+```
+
+```{r}
+mod.inter.aic.sans_chol = lm(d2$Cholesterol_LDL ~ Age + Height_cm + Weight_kg + BMI + Diastolic_BP + Age:Height_cm + Age:Weight_kg + Age:BMI + Height_cm:Diastolic_BP + Weight_kg:Diastolic_BP + BMI:Diastolic_BP, data=d2)
+summary(mod.inter.aic.sans_chol)
+```
+
+ce nest pas tres interessant de travailler avec les modeles avec interactions parce que ca rajoute de la complexite sans gain ajouté sur les résultats ( ajustements, r2, ...)
+
+## Conclusion
+
+Les modeles avec interactions ne rajoutent pas grand chose ils compliquent le modele sans un gain reel
+
+On constate que la variable cholesterol total importe a majortié de l'information dans le modele: r2 descend de 0.8 a 0.24 pour le modele complet.
+
+Pour les modeles qu'on a garde avec AIC on garde celui avec cholesterol total.
+
+## ANOVA : GENDER ET PHYSICAL ACTIVITY LEVEL
+
+```{r}
+ggplot(df,aes(x=Gender,y=Cholesterol_LDL,fill=Physical_Activity_Level))+
+  geom_boxplot()
+```
+
+```{r}
+ggplot(df,aes(x=Physical_Activity_Level,y=Cholesterol_LDL,fill=Gender))+
+  geom_boxplot()
+```
+
+```{r}
+par(mfrow = c(1, 2))
+
+interaction.plot(
+  df$Gender, df$Physical_Activity_Level, df$Cholesterol_LDL,
+  col = c(2, 3, 4), pch = c(18, 24, 15),
+  main = "Interaction plot", type = "b",
+  xlab = "Gender", ylab = "Cholesterol_LDL",
+  trace.label = "Physical_Activity_Level"
+)
+
+interaction.plot(
+  df$Physical_Activity_Level, df$Gender, df$Cholesterol_LDL,
+  col = c(2, 4), pch = c(18, 24),
+  main = "Interaction plot", type = "b",
+  xlab = "Physical_Activity_Level", ylab = "Cholesterol_LDL",
+  trace.label = "Gender"
+)
+```
+
+```{r}
+mod.anova = lm(Cholesterol_LDL ~ Gender*Physical_Activity_Level, data=df)
+mod.anova_add = lm(Cholesterol_LDL ~ Gender+Physical_Activity_Level, data=df)
+summary(mod.anova)
+summary(mod.anova_add)
+anova(mod.anova, mod.anova_add)
+```
+
+### Conclusion 
+
+on rejette pas le modele additif.

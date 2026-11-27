@@ -1,0 +1,9 @@
+---
+title: "Hearth_Disease_Study"
+format: html
+---
+
+```{r}
+reg.simple = lm(h)
+```
+

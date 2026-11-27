@@ -83,12 +83,13 @@ length(boxplot.stats(Data$Cholesterol_HDL)$out)
 #| echo: false
 corrplot(cor(Data_quanti),method="ellipse")
 ```
+
 On observe que les variables Weight_kg/BMI, Diastolic/Systolic et Cholesterol_LDL/Cholesterol_Total sont très corrélées positivement.
- 
+
 Les variables Weight_kg et Cholesterol_HDL sont corrélées négativement.
 
 ## ACM
- 
+
 `Heart_Disease_Risk` (6e colonne) est en variable supplémentaire : c'est la cible, elle ne construit pas les axes.
 
 ```{r}
@@ -97,31 +98,38 @@ res.mca <- MCA(Data_quali, quali.sup = 6, graph = FALSE)
 res.mca$eig
 fviz_screeplot(res.mca, addlabels = TRUE)
 ```
+
 ```{r}
 fviz_mca_var(res.mca, repel = TRUE, col.var = "contrib")
 fviz_contrib(res.mca, choice = "var", axes = 1)
 fviz_contrib(res.mca, choice = "var", axes = 2)
 ```
+
 ```{r}
 fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
 fviz_mca_var(res.mca, repel = T)
 ```
+
 ```{r}
 reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
 summary(reg.full)
 ```
+
 ```{r}
 reg.sans.alcool = glm(Heart_Disease_Risk ~ . - Alcohol_Consumption, data = Data, family = binomial)
 anova(reg.sans.alcool, reg.full, test = "Chisq")
 ```
+
 ```{r}
 reg.sans.corps = glm(Heart_Disease_Risk ~ . - Height_cm - Weight_kg - BMI, data = Data, family = binomial)
 anova(reg.sans.corps, reg.full, test = "Chisq")
 ```
+
 ```{r}
 reg.sans.total = glm(Heart_Disease_Risk ~ . - Cholesterol_Total, data = Data, family = binomial)
 anova(reg.sans.total, reg.full, test = "Chisq")
 ```
+
 ```{r}
 reg.reduit = glm(Heart_Disease_Risk ~ Age + Systolic_BP + Cholesterol_LDL + Smoking_Status +
                  Physical_Activity_Level + Family_History, data = Data, family = binomial)
@@ -135,6 +143,7 @@ reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
 reg.step = stepAIC(reg.full, direction = "backward")
 summary(reg.step)
 ```
+
 ```{r}
 reg.full = glm(Heart_Disease_Risk ~ ., data = Data, family = binomial)
 reg.step = glm(Heart_Disease_Risk ~ Age + Gender + Height_cm + Weight_kg + Systolic_BP +

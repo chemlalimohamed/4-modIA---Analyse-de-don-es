@@ -1,0 +1,291 @@
+---
+title: "Project"
+format: html
+---
+
+---
+format:
+  pdf:
+    number-sections: true
+    colorlinks: true
+    toc: false
+    geometry:
+      - margin=25mm
+
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+\begin{titlepage}
+    \centering
+    \thispagestyle{empty}
+
+    \vspace*{4cm}
+
+    {\fontsize{24}{30}\selectfont \bfseries \textsc{Projet EMS} \par}
+    
+    \vspace{0.5cm}
+  
+
+    \vspace{4cm}
+
+    \large \textbf{Réalisé par :} \\
+    \vspace{0.4cm}
+    \large Mohamed \textsc{AHIDAR} \\
+    \large Dorian \textsc{AILLAS} \\
+    \large Nordine \textsc{BEN-OMAR} \\
+    \large Mohamed \textsc{CHEMLALI}
+    
+    \vspace{1cm}
+    \small 05 Février 2027
+
+    \vfill
+
+    {\scshape\Large INSA TOULOUSE \par}
+    \vspace{0.2cm}
+    {\scshape\large 3\textsuperscript{ème} Année 4-ModIA \par}
+
+    \vspace{1cm}
+\end{titlepage}
+\pagenumbering{gobble}
+\hypersetup{linkcolor=black}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+\hypersetup{linkcolor=blue}
+
+```{r}
+#| echo: false
+library(ggplot2)
+library(gridExtra)
+library(reshape2)
+library(FactoMineR)
+library(factoextra)
+library(corrplot)
+library(reticulate)
+```
+
+```{r}
+dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
+ind_var_quali <- c(2, 12, 13, 14, 15)
+dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
+dataset_quanti <- dataset[, sapply(dataset, is.numeric), drop = FALSE]
+dataset_quali <- dataset[, sapply(dataset, is.factor), drop = FALSE]
+
+summary(dataset_quali)
+```
+
+\vspace{1cm}
+
+{{< pagebreak >}}
+
+# Introduction
+
+Laisser vide pour l'instant. On l'écrira quand "l'ordre" de présentation sera déterminé
+
+\clearpage
+
+# Analyse statistique du jeu de données
+
+## Exploration du jeu de données
+
+Le jeu de données contient 15 variables, dont 5 variables qualitatives. La variable Smoking_Status est bien qualitative même si elle est codée numériquement. Nous l'avons donc convertie en facteur pour qu'elle soit correctement reconnue par R et exclue des variables quantitatives.
+
+```{r}
+#| label: tbl-stats
+#| tbl-cap: "Statistiques descriptives des variables quantitatives"
+#| tbl-cap-location: top
+
+tableau_stats <- data.frame(
+  Min = sapply(dataset_quanti, min, na.rm = TRUE),
+  Moyenne = sapply(dataset_quanti, mean, na.rm = TRUE),
+  Médiane = sapply(dataset_quanti, median, na.rm = TRUE),
+  Max = sapply(dataset_quanti, max, na.rm = TRUE),
+  `Ecart type` = sapply(dataset_quanti, sd, na.rm = TRUE)
+)
+
+tableau_stats <- round(tableau_stats, 2)
+tableau_stats_transpose <- t(tableau_stats)
+
+knitr::kable(
+  tableau_stats_transpose,
+  booktabs = TRUE
+)
+
+boxplot(dataset_quanti, main="Distribution des varibles", col="lightblue")
+corrplot(cor(dataset_quanti),method="ellipse")
+```
+
+```{r}
+ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
+mean(dataset$Age, na.rm = TRUE)
+```
+
+\vspace{0.5cm}
+
+L'analyse des variables quantitatives met en évidence une disparité entre celles-ci à deux niveaux :
+
+- Les ordres de grandeurs : Des plages restreintes pour la variable Age, et des plages beaucoup plus grande pour la variable Cholesterol_LDL par exemple
+
+- L'écart type : de 5.99 pour la variable Cholesterol_HDL à 28.85 pour la variable Cholesterol_Total
+
+Cette analyse va orienter notre choix vers une ACP centrée réduite dans la suite pour éviter que les variables avec une forte variance influence excessivement les axes de l'ACP par rapport aux autres.
+
+En faisant une analyse séparée de la variable Age, on remarque également que l'âge est globalement élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans. Cela a une importance étant donné l'importance de l'âge dans le risque de maladies cardiaques.
+
+```{r}
+#| label: tbl-stats
+#| tbl-cap: "Statistiques descriptives des variables qualitatives"
+#| tbl-cap-location: top
+
+tableaux_quali <- lapply(names(dataset_quali), function(nom) {
+  x <- dataset_quali[[nom]]
+  effectifs <- table(x)
+  n_valides <- sum(!is.na(x))
+  
+  data.frame(
+    Variable = nom,
+    Modalite = c(names(effectifs), "Manquant"),
+    Effectif = c(as.integer(effectifs), sum(is.na(x))),
+    Pourcentage = c(
+      if (n_valides > 0) {
+        round(100 * as.numeric(effectifs) / n_valides, 1)
+      } else {
+        rep(NA_real_, length(effectifs))
+      },
+      NA_real_
+    )
+  )
+})
+
+tableau_quali <- do.call(rbind, tableaux_quali)
+
+knitr::kable(
+  tableau_quali,
+  col.names = c("Variable", "Modalité", "Effectif", "% parmi les renseignés"),
+  row.names = FALSE,
+  caption = "Répartition des variables qualitatives"
+)
+
+for (nom in names(dataset_quali)) {
+  p <- ggplot(dataset_quali, aes(x = .data[[nom]])) +
+    geom_bar(fill = "#4472C4", width = 0.7) +
+    labs(
+      title = paste("Répartition de", nom),
+      x = NULL,
+      y = "Effectif"
+    ) +
+    theme_minimal()
+  
+  print(p)
+}
+```
+
+\vspace{0.5cm}
+
+L'analyse des variables qualitatives permet seulement de dire que la très grande majoritée des individus du jeu de données n'ont pas d'antécédants familiaux : 1747 contre 352.
+
+## Analyse bi-dimensionnelle
+
+### Variables quantitatives - quantitatives
+
+```{r}
+#| echo: false
+
+respca = PCA(dataset_quanti, ncp = 10, scale.unit = TRUE, graph = F)
+fviz_pca_var(respca, repel = T)
+fviz_pca_ind(respca, geom = "point", habillage = dataset$Gender)
+```
+
+```{r}
+#| echo: false
+fviz_eig(respca, addlabels = T)
+```
+
+### Variables qualitatives - qualitatives
+
+```{r}
+res.mca <- MCA(dataset_quali, quali.sup = 6, graph = FALSE)
+ 
+res.mca$eig
+fviz_screeplot(res.mca, addlabels = TRUE)
+```
+
+```{r}
+fviz_mca_var(res.mca, repel = TRUE, col.var = "contrib")
+fviz_contrib(res.mca, choice = "var", axes = 1)
+fviz_contrib(res.mca, choice = "var", axes = 2)
+```
+
+```{r}
+fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
+fviz_mca_var(res.mca, repel = T)
+```
+
+Les résultats de l'ACM ne permettent pas d'obtenir une grande quantité d'information supplémentaire. En effet les deux premiers axes représentent seulement 30% de la variance totale. Cela se traduit par des variables très proches de l'origine sur le plan 2D, et donc ininterprétable. Les seules interprétations que nous pouvons donné sont celles-ci :
+
+- Sur le premier axe, le facteur 3 de la variable Physical_Activity_Level qui correspond à une forte activité physique est très loin de Yes, qui correspond à un risque de maladie cardiaque, ce qui est cohérent. Nous pouvons déduire la même interprétation pour le facteur d1 de la variable Smoking_Status.
+
+- Sur le deuxième axe, ce même facteur est très éloigné de la variable Heavy, ce qui est également cohérent.
+
+# Test d'hypothèses
+
+Pas encore commencer cette partie la, à voir après la période entreprise de décembre.
+
+# Clustering des individus
+
+A rédiger
+
+# Étude de la variable Cholesterol_LDL
+
+En cours, par Chemlali et Nordine
+
+# Étude de la variable Heart_Disease_Risk
+
+La variable Heart_Disease_Risk est une variable qualitative binaire (Low_Risk ou High_Risk). Cela va naturellement orienter le choix du modèle vers un modèle de régression logistique.
+
+```{r}
+reglog_complet = glm(Heart_Disease_Risk ~ ., data = dataset, family = binomial)
+summary(reglog_complet)
+```
+
+```{r}
+pseudoR2 = 1 - (reglog_complet$deviance / reglog_complet$null.deviance)
+pseudoR2
+
+reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
+anova(reglog_null, reglog_complet, test = "Chisq")
+```
+
+On a un pseudoR2 très faible, ce qui montre que le modèle complet n'es pas très bien ajusté.
+
+On effectue ensuite un test de sous modèle pour tester le modèle null contre le modèle complet. La p-value étant bien inférieur à un niveau alpha = 5%, on rejette le modèle null, ce qui est rassurant.
+
+```{r}
+modelbest <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
+
+formula(modelbest)
+summary(modelbest)
+AIC(modelbest)
+```
+
+```{r}
+anova(modelbest, reglog_complet, test = "Chisq")
+```
+
+Le critère AIC nous permet d'enlever quelques variables :
+
+- BMI
+
+- Diastolic_BP
+
+- Cholesterol_HDL
+
+- Alcohol_ConsumptionModerate
+
+- Alcohol_ConsumptionNone
+
+On réalise un test de sous-modèle contre le modèle complet, qui accepte le sous-modèle.

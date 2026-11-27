@@ -43,7 +43,6 @@ les hommes pesent plus et sont plus grand (imc ) que les femmes
 ```{r}
 #| echo: false
 fviz_eig(respca, addlabels = T)
-
 ```
 
 les deux premiers axes nous permettent de garder que 57% de l'info ( ce qui est peu ). on peut peut etre rajouter le 3 eme axe pour regarder , faut

@@ -215,7 +215,6 @@ fviz_screeplot(res.mca, addlabels = TRUE)
 ```
 
 ```{r}
-fviz_mca_var(res.mca, repel = TRUE, col.var = "contrib")
 fviz_contrib(res.mca, choice = "var", axes = 1)
 fviz_contrib(res.mca, choice = "var", axes = 2)
 ```
@@ -226,8 +225,6 @@ fviz_mca_var(res.mca, repel = T)
 ```
 
 Les résultats de l'ACM ne permettent pas d'obtenir une grande quantité d'information supplémentaire. En effet les deux premiers axes représentent seulement 30% de la variance totale. Cela se traduit par des variables très proches de l'origine sur le plan 2D, et donc ininterprétable. Les seules interprétations que nous pouvons donné sont celles-ci :
-
-- Sur le premier axe, le facteur 3 de la variable Physical_Activity_Level qui correspond à une forte activité physique est très loin de Yes, qui correspond à un risque de maladie cardiaque, ce qui est cohérent. Nous pouvons déduire la même interprétation pour le facteur d1 de la variable Smoking_Status.
 
 - Sur le deuxième axe, ce même facteur est très éloigné de la variable Heavy, ce qui est également cohérent.
 
@@ -248,6 +245,8 @@ En cours, par Chemlali et Nordine
 La variable Heart_Disease_Risk est une variable qualitative binaire (Low_Risk ou High_Risk). Cela va naturellement orienter le choix du modèle vers un modèle de régression logistique.
 
 ```{r}
+
+dataset$Heart_Disease_Risk <- factor(dataset$Heart_Disease_Risk,levels = c("Low Risk", "High Risk"))
 reglog_complet = glm(Heart_Disease_Risk ~ ., data = dataset, family = binomial)
 summary(reglog_complet)
 ```
@@ -260,9 +259,9 @@ reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
 anova(reglog_null, reglog_complet, test = "Chisq")
 ```
 
-On a un pseudoR2 très faible, ce qui montre que le modèle complet n'es pas très bien ajusté.
+Le pseudo-R² indique une amélioration limitée de la log-vraisemblance par rapport au modèle avec constante seule.
 
-On effectue ensuite un test de sous modèle pour tester le modèle null contre le modèle complet. La p-value étant bien inférieur à un niveau alpha = 5%, on rejette le modèle null, ce qui est rassurant.
+Le test ne met pas en évidence d’amélioration significative de l’ajustement apportée par les termes supplémentaires du modèle complet. Nous retenons le modèle réduit pour sa parcimonie.
 
 ```{r}
 modelbest <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)

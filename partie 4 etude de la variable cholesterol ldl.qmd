@@ -53,7 +53,7 @@ autoplot(modele.complet, which=c(1, 2, 4), label.size = 2)
 autoplot(modele.aic, which=c(1, 2, 4), label.size = 2)
 ```
 
-### Modele complet avec interaction 
+### Modele complet avec interaction
 
 ```{r}
 modele.complet.interaction = lm(quanti$Cholesterol_LDL ~ .^2, data = quanti)
@@ -74,7 +74,7 @@ summary(modele.int.aic)
 
 le r2 augmente de 10-3( ya des variables qui servent a rien et qui bruitent le modele) mais ca reste tjrs un modele assez dur a interpreter.
 
-## Sans cholesterol total 
+## Sans cholesterol total
 
 ### Modele complet
 
@@ -103,7 +103,7 @@ summary(mod.complet2)
 
 ```
 
-### Modele avec interaction 
+### Modele avec interaction
 
 ```{r}
 mod.complet2.int =  lm(d2$Cholesterol_LDL ~ .^2 , data = d2)
@@ -170,6 +170,53 @@ summary(mod.anova_add)
 anova(mod.anova, mod.anova_add)
 ```
 
-### Conclusion 
+### Conclusion
 
 on rejette pas le modele additif.
+
+## Lasso
+
+```{r}
+
+df_num = df[, -c(2, 15, 14, 13, 12, 11)]
+df_num = scale(df_num)
+
+```
+
+```{r}
+lambda_seq = 10^(seq(-4, 4, 0.01))
+tildeX = df_num[, -8]
+tildeY = df_num[, 8]
+fitlasso <-glmnet(df_num[, -7], df_num[, 7],alpha =1,lambda =lambda_seq,family=c("gaussian"),intercept=F) 
+
+```
+
+```{r}
+dfc=data.frame(lambda = rep(fitlasso$lambda,ncol(tildeX)), theta=as.vector(t(fitlasso$beta)),variable=rep(colnames(tildeX),each=length(fitlasso$lambda)))
+g3 = ggplot(dfc,aes(x=lambda,y=theta,col=variable))+
+  geom_line()+
+  theme(legend.position="bottom")+
+  scale_x_log10()
+ggplotly(g3)
+```
+
+```{r}
+lasso_cv <-cv.glmnet(tildeX, tildeY,alpha =1,lambda=lambda_seq,nfolds=10,type.measure=c("mse"),intercept=T) 
+best_lambda <-lasso_cv$lambda.min 
+lambda1se <- lasso_cv$lambda.1se
+```
+
+```{r}
+g3=g3 +
+  geom_vline(xintercept = best_lambda,linetype="dotted", color = "red")+
+  geom_vline(xintercept = lambda1se,linetype="dotted", color = "blue")+
+  scale_x_log10()
+g3
+```
+
+```{r}
+print(best_lambda)
+print(lambda1se)
+extract.coef(lasso_cv)
+extract.coef(lasso_cv, lambda = "lambda.1se")
+```

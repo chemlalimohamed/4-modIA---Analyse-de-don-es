@@ -101,7 +101,6 @@ inertie_intra <- function(X, cl) {
 
 ```{r}
 
-set.seed(1234)
 Kmax <- 15
 reskmeanscl <- matrix(0, nrow = n_ind, ncol = Kmax - 1)
 Iintra <- NULL
@@ -187,4 +186,88 @@ fviz_pca_ind(respca, geom = "point", habillage = as.factor(cl_pam)) + theme_mini
 adjustedRandIndex(cl_km, cl_pam)
 table(cl_km, cl_pam)
 alluvtwoclust(cl_km, cl_pam, nom1 = "Kmeans", nom2 = "PAM")
+```
+
+# 3.4 Fuzzy c-means (même K que K-means)
+
+```{r}
+
+set.seed(1234)
+resfcm <- fcm(x = Xdata, centers = K_km, m = 2)
+cl_fcm <- resfcm$cluster
+poidsmax <- apply(resfcm$u, 1, max)
+ 
+table(cl_fcm)
+ 
+# Stabilité des classes
+aggregate(poidsmax, by = list(Classe = cl_fcm), FUN = mean)
+boxplot(poidsmax ~ cl_fcm, xlab = "Classe", ylab = "Poids maximal")
+ 
+sum(poidsmax < 0.6)
+round(100 * mean(poidsmax < 0.6), 1)
+ 
+fviz_pca_ind(respca, axes = c(1, 2), geom = "point", col.ind = poidsmax) +
+  scale_color_gradient2(low = "white", mid = "blue", high = "red",
+                        midpoint = 0.8, space = "Lab")
+ 
+# Comparaison avec K-means
+adjustedRandIndex(cl_fcm, cl_km)
+table(cl_fcm, cl_km)
+alluvtwoclust(cl_km, cl_fcm, nom1 = "Kmeans", nom2 = "FCM")
+```
+
+# 3.5 CAH avec la mesure de Ward
+
+```{r}
+hward <- hclust(d_eucl, method = "ward.D2")
+fviz_dend(hward, show_labels = FALSE)
+ 
+# Inertie intra-classe en fonction du nombre de classes
+Kmax <- 15
+Iintra_cah <- NULL
+for (k in 1:Kmax) {
+  Iintra_cah <- c(Iintra_cah, inertie_intra(Xdata, cutree(hward, k = k)))
+}
+ 
+ggplot(data.frame(K = 1:Kmax, Iintra = Iintra_cah), aes(x = K, y = Iintra)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Inertie intra-classe")
+ 
+# Choix de K : Calinski-Harabasz et silhouette
+CH <- NULL
+S <- NULL
+for (k in 2:Kmax) {
+  clk <- cutree(hward, k = k)
+  CH <- c(CH, index.G1(Xdata, clk))
+  S <- c(S, index.S(d_eucl, clk))
+}
+ 
+df_cah <- data.frame(K = 2:Kmax, CH = CH, Silhouette = S)
+ 
+p1 <- ggplot(df_cah, aes(x = K, y = CH)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Calinski-Harabasz")
+ 
+p2 <- ggplot(df_cah, aes(x = K, y = Silhouette)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Silhouette moyenne")
+ 
+grid.arrange(p1, p2, ncol = 2)
+ 
+K_ch <- df_cah$K[which.max(df_cah$CH)]
+K_s <- df_cah$K[which.max(df_cah$Silhouette)]
+K_ch
+K_s
+ 
+# Classification retenue (critère silhouette, à changer si besoin)
+cl_cah <- cutree(hward, k = K_s)
+table(cl_cah)
+ 
+fviz_dend(hward, k = K_s, show_labels = FALSE)
+fviz_pca_ind(respca, geom = "point", habillage = as.factor(cl_cah)) + theme_minimal()
+profilclust(cl_cah, dataset_quanti)
+ 
+table(dataset$Heart_Disease_Risk, cl_cah)
+adjustedRandIndex(cl_cah, dataset$Heart_Disease_Risk)
+
 ```

@@ -153,3 +153,53 @@ reg.step = glm(Heart_Disease_Risk ~ Age + Gender + Height_cm + Weight_kg + Systo
 
 anova(reg.step, reg.full, test = "Chisq")
 ```
+```{r}
+reskmeansdata<-kmeans(x=Data_quanti, centers = 3, nstart = 50)
+reskmeans
+```
+```{r}
+#| eval: false
+Data_scaled <- scale(Data_quanti)
+
+Kmax <- 15
+Iintra <- NULL
+for (k in 2:Kmax) {
+  resaux <- kmeans(Data_scaled, centers = k, nstart = 50)
+  Iintra <- c(Iintra, resaux$tot.withinss)
+}
+
+df <- data.frame(K = 2:Kmax, Iintra = Iintra)
+ggplot(df, aes(x = K, y = Iintra)) +
+  geom_line() +
+  geom_point()
+```
+```{r}
+#| eval: false
+library(cluster)
+
+Data_scaled <- scale(Data_quanti)
+d <- dist(Data_scaled)
+
+Kmax <- 15
+sil_moy <- NULL
+
+for (k in 2:Kmax) {
+  resaux <- kmeans(Data_scaled, centers = k, nstart = 50)
+  sil <- silhouette(resaux$cluster, d)
+  sil_moy <- c(sil_moy, mean(sil[, 3]))
+}
+
+df_sil <- data.frame(K = 2:Kmax, Silhouette = sil_moy)
+
+ggplot(df_sil, aes(x = K, y = Silhouette)) +
+  geom_line() +
+  geom_point() +
+  xlab("Nombre de classes") +
+  ylab("Silhouette moyenne")
+```
+```{r}
+#| eval: false
+Data_scaled <- scale(Data_quanti)
+
+
+```

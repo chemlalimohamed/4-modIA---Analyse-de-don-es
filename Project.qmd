@@ -75,7 +75,23 @@ dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
 dataset_quanti <- dataset[, sapply(dataset, is.numeric), drop = FALSE]
 dataset_quali <- dataset[, sapply(dataset, is.factor), drop = FALSE]
 
-summary(dataset_quali)
+n_ind <- nrow(dataset)
+n_quanti <- ncol(dataset_quanti)
+n_quali <- ncol(dataset_quali)
+
+n_manquants <- sum(is.na(dataset))
+n_ind_incomplets <- sum(rowSums(is.na(dataset)) > 0)
+
+bilan_manquants <- data.frame(
+  Variable = names(dataset),
+  Manquants = colSums(is.na(dataset))
+)
+
+n_ind
+n_quanti
+n_quali
+n_manquants
+bilan_manquants
 ```
 
 \vspace{1cm}
@@ -92,7 +108,7 @@ Laisser vide pour l'instant. On l'écrira quand l'ordre de la présentation sera
 
 ## Exploration du jeu de données
 
-Le jeu de données contient 15 variables, dont 5 variables qualitatives. La variable Smoking_Status est bien qualitative même si elle est codée numériquement. Nous l'avons donc convertie en facteur pour qu'elle soit correctement reconnue par R et exclue des variables quantitatives.
+Le jeu de données comprend 2099 individus et 15 variables, dont 9 quantitatives et 6 qualitatives. La variable Smoking_Status, bien que codée numériquement, est traitée comme une variable qualitative. Le jeu de données ne contient valeurs manquantes.
 
 ```{r}
 #| label: tbl-stats
@@ -100,44 +116,32 @@ Le jeu de données contient 15 variables, dont 5 variables qualitatives. La vari
 #| tbl-cap-location: top
 
 tableau_stats <- data.frame(
+  Variable = names(dataset_quanti),
   Min = sapply(dataset_quanti, min, na.rm = TRUE),
+  Q1 = sapply(dataset_quanti, quantile, probs = 0.25, na.rm = TRUE),
+  Mediane = sapply(dataset_quanti, median, na.rm = TRUE),
   Moyenne = sapply(dataset_quanti, mean, na.rm = TRUE),
-  Médiane = sapply(dataset_quanti, median, na.rm = TRUE),
+  Q3 = sapply(dataset_quanti, quantile, probs = 0.75, na.rm = TRUE),
   Max = sapply(dataset_quanti, max, na.rm = TRUE),
-  `Ecart type` = sapply(dataset_quanti, sd, na.rm = TRUE)
+  Ecart_type = sapply(dataset_quanti, sd, na.rm = TRUE)
 )
 
-tableau_stats <- round(tableau_stats, 2)
-tableau_stats_transpose <- t(tableau_stats)
-
-knitr::kable(
-  tableau_stats_transpose,
-  booktabs = TRUE
-)
+knitr::kable(tableau_stats, digits = 2, row.names = FALSE)
 ```
 
 ```{r}
 boxplot(dataset_quanti, main="Distribution des varibles", col="lightblue")
 ```
 
+Les variables quantitatives présentent des unités et des dispersions différentes. Les boxplots permettent d’examiner séparément leur distribution, leur dispersion et la présence éventuelle d'outliers. Pour l’ACP, nous retenons une analyse centrée réduite, afin que les différences d’unités et de variance ne déterminent pas à elles seules la construction des axes.
+
 ```{r}
 corrplot(cor(dataset_quanti),method="ellipse")
 ```
 
-L'analyse des variables quantitatives met en évidence une disparité entre celles-ci à deux niveaux :
+L’association linéaire la plus marquée concerne BMI et Weight_kg. Cette association est positive : les valeurs élevées de la première variable tendent à être associées à des valeurs élevées de la seconde. On peut tirer la même conclusion pour les variable Systolic_BP et Diastolic_BP ainsi que pour les variables Cholesterol_LDL et Cholesterol_Total.
 
-- Les ordres de grandeurs : Des plages restreintes pour la variable Age, et des plages beaucoup plus grande pour la variable Cholesterol_LDL par exemple
-
-- L'écart type : de 5.99 pour la variable Cholesterol_HDL à 28.85 pour la variable Cholesterol_Total
-
-Cette analyse va orienter notre choix vers une ACP centrée réduite dans la suite pour éviter que les variables avec une forte variance influence excessivement les axes de l'ACP par rapport aux autres.
-
-```{r}
-ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
-moyenne_age = mean(dataset$Age, na.rm = TRUE)
-```
-
-Nous allons étudier plus tard dans le projet le risque de maladie cardio-vasculaires. Une étude séparée de la variable âge nous parraît donc intéressante étant donné son impact connue sur le risque de ce type de maladie. On remarque alors que l'âge est plutôt élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans.
+Une corrélation proche de zéro indique une faible association linéaire, mais n’exclut pas une relation d’une autre forme.
 
 \vspace{0.5cm}
 
@@ -193,9 +197,49 @@ for (nom in names(dataset_quali)) {
 
 \vspace{0.5cm}
 
-L'analyse des variables qualitatives permet seulement de dire que la très grande majoritée des individus du jeu de données n'ont pas d'antécédants familiaux : 1747 contre 352.
+Les individus sans antécédents familiaux sont majoritaires : ils représentent environ 83,2 % des observations renseignées, contre 16,8 % pour les individus présentant des antécédents.
 
-## Analyse bi-dimensionnelle
+La répartition de la variable cible Heart_Disease_Risk est équilibré. Cet équilibre sera important lors de l’évaluation du modèle de régression logistique.
+
+```{r}
+ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
+moyenne_age = mean(dataset$Age, na.rm = TRUE)
+```
+
+Nous allons étudier plus tard dans le projet le risque de maladie cardio-vasculaires. Une étude séparée de la variable âge nous parraît donc intéressante étant donné son impact connue sur le risque de ce type de maladie. On remarque alors que l'âge est plutôt élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans.
+
+```{r}
+ggplot(dataset, aes(x = Heart_Disease_Risk, y = Age)) +
+  geom_boxplot(fill = "#4472C4", na.rm = TRUE) +
+  labs(
+    title = "Distribution de l’âge selon le niveau de risque cardiaque",
+    x = "Niveau de risque",
+    y = "Âge (années)"
+  ) +
+  theme_minimal()
+
+stats_age <- do.call(
+  rbind,
+  lapply(split(dataset$Age, dataset$Heart_Disease_Risk), function(x) {
+    c(
+      Effectif = sum(!is.na(x)),
+      Moyenne = mean(x, na.rm = TRUE),
+      Mediane = median(x, na.rm = TRUE),
+      Ecart_type = sd(x, na.rm = TRUE)
+    )
+  })
+)
+
+knitr::kable(
+  stats_age,
+  digits = 2,
+  caption = "Statistiques de l’âge selon le niveau de risque cardiaque"
+)
+```
+
+Les individus classés à haut risque présentent des âges moyens et médians plus élevés que ceux du groupe à faible risque. Cette observation suggère une association entre l’âge et le niveau de risque dans notre échantillon. Elle sera approfondie dans l’étude de la variable cible.
+
+## Analyse Factorielle
 
 ### Variables quantitatives - quantitatives
 
@@ -226,8 +270,6 @@ L’éboulis des valeurs propres montre que les deux premiers axes restituent en
 Toutefois, le premier plan factoriel permet de dégager une interprétation intéressante. La variable Wheight_kg est fortement corrélée négativement au deuxième axe, auquel elle contribue à hauteur de 35 %. En revanche, les flèches de la plupart des autres variables sont courtes, ce qui indique une faible qualité de représentation sur ce plan et invite à rester prudent dans leur interprétation.
 
 La projection des individus, colorés selon la variable qualitative Gender, fait apparaître une séparation entre les hommes et les femmes selon le deuxième axe : les hommes se situent plutôt du côté des coordonnées négatives, tandis que les femmes se situent plutôt du côté des coordonnées positives. Compte tenu de l’orientation de la variable Wheight_kg, cette répartition suggère que, dans notre échantillon, les hommes tendent à avoir un poids plus élevé que les femmes. Cette observation peut être complétée par une comparaison des poids moyens ou par des boîtes à moustaches selon le genre.
-
-Deux précisions : les individus ont des coordonnées positives ou négatives sur un axe ; on ne dit pas qu’ils y sont « corrélés ». De plus, dans ton code, habillage sert à colorer les individus selon Gender : cela ne déclare pas formellement cette variable comme qualitative supplémentaire dans l’ACP.
 
 ### Variables qualitatives - qualitatives
 

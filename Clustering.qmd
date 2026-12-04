@@ -1,0 +1,190 @@
+---
+title: "Clustering"
+format: html
+editor: visual
+---
+
+## Quarto
+
+Quarto enables you to weave together content and executable code into a finished document. To learn more about Quarto see <https://quarto.org>.
+
+## Running Code
+
+When you click the **Render** button a document will be generated that includes both content and the output of embedded code. You can embed code like this:
+
+```{r}
+library(ggplot2)
+library(gridExtra)
+library(reshape2)
+library(FactoMineR)
+library(factoextra)
+library(cluster)
+library(ppclust)
+library(klaR)
+library(mclust)
+library(clusterSim)
+library(ggalluvial)
+```
+# 1. Chargement et préparation des données
+
+```{r}
+#| echo: false
+dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
+ind_var_quali <- c(2, 12, 13, 14, 15)
+dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
+ 
+dataset_quanti <- dataset[, sapply(dataset, is.numeric), drop = FALSE]
+dataset_quali <- dataset[, sapply(dataset, is.factor), drop = FALSE]
+ 
+n_ind <- nrow(dataset)
+ 
+# ACP (pour la visualisation des classifications)
+respca <- PCA(dataset_quanti, ncp = 10, scale.unit = TRUE, graph = FALSE)
+ 
+# Données quantitatives centrées-réduites et distances
+Xdata <- scale(dataset_quanti)
+d_eucl <- dist(Xdata)
+```
+
+# 2. Fonctions auxiliaires (celles des TP)
+
+```{r}
+profilclust <- function(clust, Data){
+  df <- data.frame(Data, Classe = as.factor(clust))
+  df <- melt(df, id = "Classe")
+  g <- ggplot(df, aes(x = Classe, y = value, fill = Classe)) +
+    geom_violin() +
+    facet_wrap(~variable, scales = "free_y") +
+    xlab("") + ylab("") + theme(legend.position = "none")
+  return(g)
+}
+ 
+alluvtwoclust <- function(classif1, classif2, nom1, nom2){
+  clust1 <- paste0(nom1, "-k", classif1)
+  clust2 <- paste0(nom2, "-k", classif2)
+  Tab <- melt(table(clust1, clust2))
+  g <- ggplot(Tab, aes(y = value, axis1 = clust1, axis2 = clust2)) +
+    geom_alluvium(aes(fill = clust1)) +
+    geom_stratum(width = 1/12) +
+    geom_text(stat = "stratum", aes(label = after_stat(stratum))) +
+    theme(legend.position = "none")
+  return(g)
+}
+ 
+barplotClus <- function(clust, Data, J) {
+  p <- list()
+  for (j in seq_along(J)) {
+    freq <- as.data.frame(prop.table(table(clust = clust, value = Data[, J[j]]), margin = 1),
+                          responseName = "perc")
+    p[[j]] <- ggplot(freq, aes(x = clust, y = perc, fill = value)) +
+      geom_bar(stat = "identity") +
+      labs(x = "Classe", y = "Fréquence", fill = colnames(Data)[J[j]])
+  }
+  return(p)
+}
+ 
+inertie_intra <- function(X, cl) {
+  total <- 0
+  for (k in unique(cl)) {
+    groupe <- X[cl == k, , drop = FALSE]
+    centre <- colMeans(groupe)
+    total <- total + sum(sweep(groupe, 2, centre)^2)
+  }
+  return(total)
+}
+```
+
+# 3. Variables quantitatives
+
+# 3.1 K-means : choix de K (inertie intra + silhouette)
+
+```{r}
+
+set.seed(1234)
+Kmax <- 15
+reskmeanscl <- matrix(0, nrow = n_ind, ncol = Kmax - 1)
+Iintra <- NULL
+Silhou_km <- NULL
+ 
+for (k in 2:Kmax) {
+  resaux <- kmeans(x = Xdata, centers = k, nstart = 50)
+  reskmeanscl[, k - 1] <- resaux$cluster
+  Iintra <- c(Iintra, resaux$tot.withinss)
+  aux <- silhouette(resaux$cluster, d_eucl)
+  Silhou_km <- c(Silhou_km, mean(aux[, 3]))
+}
+ 
+df_km <- data.frame(K = 2:Kmax, Iintra = Iintra, Silhouette = Silhou_km)
+ 
+p1 <- ggplot(df_km, aes(x = K, y = Iintra)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Inertie intra-classe")
+ 
+p2 <- ggplot(df_km, aes(x = K, y = Silhouette)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Silhouette moyenne")
+ 
+grid.arrange(p1, p2, ncol = 2)
+ 
+K_km <- df_km$K[which.max(df_km$Silhouette)]
+cl_km <- reskmeanscl[, K_km - 1]
+```
+# 3.2 K-means : classification retenue et interprétation
+
+```{r}
+K_km
+max(df_km$Silhouette)
+table(cl_km)
+ 
+fviz_silhouette(silhouette(cl_km, d_eucl))
+fviz_pca_ind(respca, geom = "point", habillage = as.factor(cl_km)) + theme_minimal()
+profilclust(cl_km, dataset_quanti)
+ 
+# Lien avec les variables qualitatives
+table(dataset$Heart_Disease_Risk, cl_km)
+ 
+ari_km <- sapply(dataset_quali, function(v) adjustedRandIndex(cl_km, v))
+data.frame(Variable = names(ari_km), ARI = round(ari_km, 3))
+ 
+p <- barplotClus(cl_km, dataset_quali, 1:ncol(dataset_quali))
+grid.arrange(grobs = p, ncol = 3)
+```
+# 3.3 PAM
+
+```{r}
+Kmax <- 15
+resPAMcl <- matrix(0, nrow = n_ind, ncol = Kmax - 1)
+Silhou_pam <- NULL
+ 
+for (k in 2:Kmax) {
+  resaux <- pam(x = Xdata, k = k, metric = "euclidean")
+  resPAMcl[, k - 1] <- resaux$clustering
+  aux <- silhouette(resPAMcl[, k - 1], d_eucl)
+  Silhou_pam <- c(Silhou_pam, mean(aux[, 3]))
+}
+ 
+df_pam <- data.frame(K = 2:Kmax, Silhouette = Silhou_pam)
+ 
+ggplot(df_pam, aes(x = K, y = Silhouette)) +
+  geom_line() + geom_point() +
+  xlab("Nombre de classes") + ylab("Silhouette moyenne")
+ 
+K_pam <- df_pam$K[which.max(df_pam$Silhouette)]
+cl_pam <- resPAMcl[, K_pam - 1]
+resPAM <- pam(x = Xdata, k = K_pam, metric = "euclidean")
+ 
+K_pam
+max(df_pam$Silhouette)
+table(cl_pam)
+ 
+# Individus médoïdes (valeurs d'origine)
+dataset_quanti[resPAM$id.med, ]
+ 
+fviz_pca_ind(respca, geom = "point", habillage = as.factor(cl_pam)) + theme_minimal()
+ 
+# Comparaison avec K-means
+adjustedRandIndex(cl_km, cl_pam)
+table(cl_km, cl_pam)
+alluvtwoclust(cl_km, cl_pam, nom1 = "Kmeans", nom2 = "PAM")
+```

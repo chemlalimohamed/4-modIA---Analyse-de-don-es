@@ -1,9 +1,4 @@
 ---
-title: "Project"
-format: html
----
-
----
 format:
   pdf:
     number-sections: true
@@ -66,9 +61,12 @@ library(factoextra)
 library(corrplot)
 library(reticulate)
 library(glmnet)
+library(tinytex)
 ```
 
 ```{r}
+#| echo: false
+#| include: false
 dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
 dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
 ind_var_quali <- c(2, 12, 13, 14, 15)
@@ -102,7 +100,7 @@ Laisser vide pour l'instant. On l'écrira quand l'ordre de la présentation sera
 Le jeu de données comprend 2099 individus et 15 variables, dont 9 quantitatives et 6 qualitatives. La variable Smoking_Status, bien que codée numériquement, est traitée comme une variable qualitative. Le jeu de données ne contient valeurs manquantes.
 
 ```{r}
-#| label: tbl-stats
+#| label: tbl-stats-quanti
 #| tbl-cap: "Statistiques descriptives des variables quantitatives"
 #| tbl-cap-location: top
 
@@ -137,7 +135,7 @@ Une corrélation proche de zéro indique une faible association linéaire, mais 
 \vspace{0.5cm}
 
 ```{r}
-#| label: tbl-stats
+#| label: tbl-stats-quali
 #| tbl-cap: "Statistiques descriptives des variables qualitatives"
 #| tbl-cap-location: top
 

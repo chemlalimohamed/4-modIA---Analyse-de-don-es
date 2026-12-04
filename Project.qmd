@@ -307,7 +307,7 @@ Pas encore commencer cette partie la, à voir après la période entreprise de d
 
 # Clustering des individus
 
-A rédiger
+En cours par Mohamed Ahidar puis Dorian une fois partie analyse descriptives ACP, ACM rédiger
 
 # Étude de la variable Cholesterol_LDL
 

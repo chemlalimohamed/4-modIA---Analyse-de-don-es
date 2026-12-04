@@ -360,7 +360,7 @@ anova(modelbest, reglog_complet, test = "Chisq")
 
 Au seuil de 5 %, nous ne rejetons pas l’hypothèse nulle. L’ajout de BMI, Diastolic_BP, Cholesterol_HDL et Alcohol_Consumption au modèle sélectionné n’apporte pas d’amélioration significative de l’ajustement. Nous retenons donc le modèle sélectionné par AIC pour sa parcimonie.
 
-Nous allons comparer nos résultats avec une régression régularisé LASSO.
+Nous allons effectuer une régression régularisé via LASSO pour comparer les perofrmances et voir les potentielles différences avec la sélection de modèle via AIC.
 
 ```{r}
 lambda_seq <- 10^(seq(-4, 4, 0.01))

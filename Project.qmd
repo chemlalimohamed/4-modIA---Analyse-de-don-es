@@ -310,7 +310,7 @@ A rédiger
 
 # Étude de la variable Cholesterol_LDL
 
-En cours, par Chemlali et Nordine
+En cours, par Mohamed et Nordine
 
 # Étude de la variable Heart_Disease_Risk
 

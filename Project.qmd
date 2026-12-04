@@ -248,9 +248,15 @@ fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
 fviz_mca_var(res.mca, repel = T)
 ```
 
-Les résultats de l'ACM ne permettent pas d'obtenir une grande quantité d'information supplémentaire. En effet les deux premiers axes représentent seulement 30% de la variance totale. Cela se traduit par des variables très proches de l'origine sur le plan 2D, et donc ininterprétable. Les seules interprétations que nous pouvons donné sont celles-ci :
+Les deux premiers axes de l’ACM représentent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Les valeurs propres diminuent progressivement, sans rupture nette : l’information est donc répartie sur plusieurs dimensions. Le premier plan factoriel offre ainsi une représentation partielle des associations entre modalités, mais permet néanmoins de dégager certaines tendances :
 
-- Sur le deuxième axe, ce même facteur est très éloigné de la variable Heavy, ce qui est également cohérent.
+- Le premier axe est principalement construit par les modalités Yes, Smoking_Status_1 et Smoking_Status_0, dont les contributions dépassent la contribution moyenne. Il oppose notamment Yes et Smoking_Status_0, situées du côté positif, à Smoking_Status_1, située du côté négatif. L’interprétation précise de cette opposition nécessite de connaître la signification du codage de ces modalités.
+
+- Le deuxième axe oppose notamment les consommations d’alcool Heavy et Moderate, respectivement du côté positif et du côté négatif. Les modalités Physical_Activity_Level_2 et Physical_Activity_Level_3 contribuent également fortement à cet axe et se situent de part et d’autre de l’origine. Le sexe participe aussi à cette opposition, avec Homme du côté positif et Femme du côté négatif.
+
+- La projection des individus, avec un habillage selon la consommation d’alcool, confirme cette organisation : les individus de la catégorie Heavy se situent majoritairement dans la partie supérieure du plan, tandis que ceux de la catégorie Moderate se trouvent plutôt dans la partie inférieure. Les groupes présentent toutefois un recouvrement.
+
+Enfin, les modalités supplémentaires High_Risk et Low_Risk sont proches de l’origine : le premier plan ne met donc pas en évidence de distinction marquée selon le risque de maladie cardiaque. Leur éloignement de Heavy ne suffit pas à conclure à une opposition ou à une association protectrice.
 
 # Test d'hypothèses
 

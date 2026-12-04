@@ -80,19 +80,9 @@ n_ind <- nrow(dataset)
 n_quanti <- ncol(dataset_quanti)
 n_quali <- ncol(dataset_quali)
 
-n_manquants <- sum(is.na(dataset))
-n_ind_incomplets <- sum(rowSums(is.na(dataset)) > 0)
-
-bilan_manquants <- data.frame(
-  Variable = names(dataset),
-  Manquants = colSums(is.na(dataset))
-)
-
 n_ind
 n_quanti
 n_quali
-n_manquants
-bilan_manquants
 ```
 
 \vspace{1cm}
@@ -332,12 +322,12 @@ reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
 anova(reglog_null, reglog_complet, test = "Chisq")
 ```
 
-Au seuil de 5 %, nous ne rejetons pas l’hypothèse nulle. Le test ne met donc pas en évidence d’amélioration significative de l’ajustement apportée conjointement par les variables explicatives. Ce résultat ne démontre toutefois pas l’absence d’association entre chacune de ces variables et la réponse.
+Le test du rapport de vraisemblance conduit à rejeter l’hypothèse de nullité conjointe des coefficients des variables explicatives au seuil de 5 %. Le modèle complet apporte donc une amélioration significative de l’ajustement par rapport au modèle contenant uniquement une constante.
 
 Nous réalisons ensuite une sélection backward selon le critère AIC où k est le nombre de paramètres estimés. À partir du modèle complet, la procédure retire à chaque étape le terme dont la suppression conduit au plus petit AIC, à condition d’améliorer le critère. Elle s’arrête lorsqu’aucune suppression supplémentaire ne diminue l’AIC.
 
 ```{r}
-modele_AIC <- step(reglog_complet, direction = "backward", k = log(nobs(reglog_complet)), trace = FALSE)
+modele_AIC <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
 
 modele_BIC <- step(reglog_complet, direction = "backward", k = log(nobs(reglog_complet)),trace = FALSE)
 
@@ -346,21 +336,29 @@ formula(modele_AIC)
 formula(modele_BIC)
 
 # Comparaison des critères
-AIC(modele_AIC)
-BIC(modele_BIC)
+AIC(modele_AIC, modele_BIC)
+BIC(modele_AIC, modele_BIC)
 ```
 
-La sélection descendante selon l’AIC conduit à conserver dix variables explicatives et à retirer BMI, Diastolic_BP, Cholesterol_HDL et Alcohol_Consumption. Le modèle sélectionné présente un AIC de 2379,6. Sa déviance est nettement inférieure à celle du modèle avec constante seule, ce qui traduit une amélioration de l’ajustement. Le pseudo-(R²) est d’environ 0,178.
+La sélection descendante selon l’AIC conduit à conserver dix variables explicatives et à retirer BMI, Diastolic_BP, Cholesterol_HDL et Alcohol_Consumption. Le modèle obtenu présente un AIC de 2379,577.
 
-La sélection descendante selon BIC sélectionne le même modèle, qui présente un BIC de 2439.284.
+La sélection selon le BIC conduit à un modèle plus parcimonieux comprenant sept variables : Age, Weight_kg, Systolic_BP, Cholesterol_LDL, Smoking_Status, Physical_Activity_Level et Family_History. Par rapport au modèle AIC, il exclut également Gender, Height_cm et Cholesterol_Total. Son BIC vaut 2439,284. Cette sélection plus restrictive est cohérente avec la pénalisation plus forte du nombre de paramètres par le BIC.
+
+On va comparer ces deux modèles à notre modèle complet.
 
 ```{r}
-anova(modelbest, reglog_complet, test = "Chisq")
+anova(modele_AIC, reglog_complet, test = "Chisq")
 ```
 
-Au seuil de 5 %, nous ne rejetons pas l’hypothèse nulle. L’ajout de BMI, Diastolic_BP, Cholesterol_HDL et Alcohol_Consumption au modèle sélectionné n’apporte pas d’amélioration significative de l’ajustement. Nous retenons donc le modèle sélectionné par AIC pour sa parcimonie.
+```{r}
+anova(modele_BIC, reglog_complet, test = "Chisq")
+```
 
-Nous allons effectuer une régression régularisé via LASSO pour comparer les perofrmances et voir les potentielles différences avec la sélection de modèle via AIC.
+Au seuil de 5 %, les tests du rapport de vraisemblance ne mettent pas en évidence d’amélioration significative de l’ajustement apportée par le modèle complet, que ce soit par rapport au modèle AIC (p = 0,8914) ou au modèle BIC (p=0,2077).
+
+Nous retenons le modèle sélectionné par BIC pour sa parcimonie : il comprend sept variables explicatives, contre dix pour le modèle AIC.
+
+Nous complétons l’étude par une régression logistique LASSO afin de comparer les termes retenus avec ceux sélectionnés par l’AIC et le BIC.
 
 ```{r}
 lambda_seq <- 10^(seq(-4, 4, 0.01))
@@ -411,6 +409,8 @@ Les coefficients associés à Smoking_Status1, Family_HistoryYes et Systolic_BP 
 
 Pour une pénalisation suffisamment forte, tous les coefficients représentés deviennent nuls : seule la constante subsiste. La sélection finale dépendra de la valeur de lambda choisie par validation croisée.
 
+Nous retenons la plus grande valeur de lambda dont la déviance moyenne ne dépasse pas le minimum augmenté d’une erreur standard estimée au minimum, on l'appelle lambda1se.
+
 ```{r}
 set.seed(123)
 
@@ -452,14 +452,17 @@ La validation croisée fournit deux valeurs : lambda_min 0,00110 (rouge), qui mi
 Avec lambda_min, de nombreux coefficients restent non nuls. À l’inverse, lambda1se conduit à une sélection plus parcimonieuse. Les coefficients associés au statut tabagique, aux antécédents familiaux et à la pression systolique restent positifs, tandis que certaines modalités d’activité physique conservent des coefficients négatifs. Nous retenons lambda1se 0,02089, conformément à la démarche du TP, afin de privilégier un modèle plus parcimonieux.
 
 ```{r}
-# Modèle sélectionné par AIC
 formula(modele_AIC)
+formula(modele_BIC)
 
-# Coefficients non nuls du LASSO
 coefficients_lasso <- coef(lasso_cv, s = "lambda.1se")
 coefficients_lasso[which(coefficients_lasso != 0), , drop = FALSE]
 ```
 
-La sélection selon le AIC (ou BIC comme il est équivalent ici) et le LASSO retrouvent plusieurs termes communs : l’âge, la pression systolique, le cholestérol LDL, le statut tabagique, les antécédents familiaux et les modalités 2 et 3 de l’activité physique. Leur présence dans les deux modèles indique une stabilité de la sélection.
+Les sélections par AIC, BIC et LASSO présentent plusieurs termes communs : l’âge, la pression systolique, le cholestérol LDL, le statut tabagique, les antécédents familiaux et les indicatrices des niveaux 2 et 3 d’activité physique. Cette concordance montre une stabilité de leur sélection vis-à-vis de la méthode utilisée.
 
-Des différences apparaissent néanmoins : le BIC conserve le poids, tandis que le LASSO retient l’IMC. Ces deux variables décrivent des caractéristiques liées à la corpulence et peuvent apporter une information partiellement redondante. Par ailleurs, le LASSO annule le coefficient du niveau 1 d’activité physique, alors que le BIC conserve le facteur entier.
+Le BIC conduit à un modèle plus parcimonieux que l’AIC, en excluant également le sexe, la taille et le cholestérol total. Le LASSO retient quant à lui l’IMC plutôt que le poids et annule l’indicatrice du niveau 1 d’activité physique. Ces différences illustrent notamment la possible redondance entre les variables décrivant la corpulence.
+
+Dans le modèle LASSO, les coefficients retenus sont positifs, à l’exception de ceux des niveaux 2 et 3 d’activité physique, associés à des cotes de haut risque plus faibles que le niveau 0. Ces associations ne permettent pas de conclure à des effets causaux.
+
+Nous retenons le modèle BIC pour poursuivre l’interprétation avec un nombre limité de variables, le LASSO apportant une comparaison complémentaire.

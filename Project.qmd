@@ -84,7 +84,7 @@ summary(dataset_quali)
 
 # Introduction
 
-Laisser vide pour l'instant. On l'écrira quand "l'ordre" de présentation sera déterminé
+Laisser vide pour l'instant. On l'écrira quand l'ordre de la présentation sera déterminé
 
 \clearpage
 
@@ -114,17 +114,15 @@ knitr::kable(
   tableau_stats_transpose,
   booktabs = TRUE
 )
-
-boxplot(dataset_quanti, main="Distribution des varibles", col="lightblue")
-corrplot(cor(dataset_quanti),method="ellipse")
 ```
 
 ```{r}
-ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
-mean(dataset$Age, na.rm = TRUE)
+boxplot(dataset_quanti, main="Distribution des varibles", col="lightblue")
 ```
 
-\vspace{0.5cm}
+```{r}
+corrplot(cor(dataset_quanti),method="ellipse")
+```
 
 L'analyse des variables quantitatives met en évidence une disparité entre celles-ci à deux niveaux :
 
@@ -134,7 +132,14 @@ L'analyse des variables quantitatives met en évidence une disparité entre cell
 
 Cette analyse va orienter notre choix vers une ACP centrée réduite dans la suite pour éviter que les variables avec une forte variance influence excessivement les axes de l'ACP par rapport aux autres.
 
-En faisant une analyse séparée de la variable Age, on remarque également que l'âge est globalement élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans. Cela a une importance étant donné l'importance de l'âge dans le risque de maladies cardiaques.
+```{r}
+ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
+moyenne_age = mean(dataset$Age, na.rm = TRUE)
+```
+
+Nous allons étudier plus tard dans le projet le risque de maladie cardio-vasculaires. Une étude séparée de la variable âge nous parraît donc intéressante étant donné son impact connue sur le risque de ce type de maladie. On remarque alors que l'âge est plutôt élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans.
+
+\vspace{0.5cm}
 
 ```{r}
 #| label: tbl-stats
@@ -169,7 +174,9 @@ knitr::kable(
   row.names = FALSE,
   caption = "Répartition des variables qualitatives"
 )
+```
 
+```{r}
 for (nom in names(dataset_quali)) {
   p <- ggplot(dataset_quali, aes(x = .data[[nom]])) +
     geom_bar(fill = "#4472C4", width = 0.7) +
@@ -196,14 +203,31 @@ L'analyse des variables qualitatives permet seulement de dire que la très grand
 #| echo: false
 
 respca = PCA(dataset_quanti, ncp = 10, scale.unit = TRUE, graph = F)
-fviz_pca_var(respca, repel = T)
-fviz_pca_ind(respca, geom = "point", habillage = dataset$Gender)
+
+fviz_pca_var(respca, repel = T) + theme_minimal()
+```
+
+```{r}
+fviz_pca_ind(respca, geom = "point", habillage = dataset$Gender) + theme_minimal()
 ```
 
 ```{r}
 #| echo: false
 fviz_eig(respca, addlabels = T)
 ```
+
+```{r}
+fviz_contrib(respca, choice = "var", axes = 1)
+fviz_contrib(respca, choice = "var", axes = 2)
+```
+
+L’éboulis des valeurs propres montre que les deux premiers axes restituent environ 56 % de l’inertie totale. Retenir les quatre premiers axes permettrait de dépasser 80 % et ainsi de conserver une plus grande part de l’information. Par ailleurs, la matrice de corrélation étudiée précédemment révèle des corrélations globalement faibles entre les variables quantitatives. L’ACP semble donc offrir des possibilités limitées de synthèse en un petit nombre d’axes.
+
+Toutefois, le premier plan factoriel permet de dégager une interprétation intéressante. La variable Wheight_kg est fortement corrélée négativement au deuxième axe, auquel elle contribue à hauteur de 35 %. En revanche, les flèches de la plupart des autres variables sont courtes, ce qui indique une faible qualité de représentation sur ce plan et invite à rester prudent dans leur interprétation.
+
+La projection des individus, colorés selon la variable qualitative Gender, fait apparaître une séparation entre les hommes et les femmes selon le deuxième axe : les hommes se situent plutôt du côté des coordonnées négatives, tandis que les femmes se situent plutôt du côté des coordonnées positives. Compte tenu de l’orientation de la variable Wheight_kg, cette répartition suggère que, dans notre échantillon, les hommes tendent à avoir un poids plus élevé que les femmes. Cette observation peut être complétée par une comparaison des poids moyens ou par des boîtes à moustaches selon le genre.
+
+Deux précisions : les individus ont des coordonnées positives ou négatives sur un axe ; on ne dit pas qu’ils y sont « corrélés ». De plus, dans ton code, habillage sert à colorer les individus selon Gender : cela ne déclare pas formellement cette variable comme qualitative supplémentaire dans l’ACP.
 
 ### Variables qualitatives - qualitatives
 
@@ -275,7 +299,7 @@ AIC(modelbest)
 anova(modelbest, reglog_complet, test = "Chisq")
 ```
 
-Le critère AIC nous permet d'enlever quelques variables :
+Le critère AIC nous permet et d'enlever quelques variables :
 
 - BMI
 
@@ -287,4 +311,4 @@ Le critère AIC nous permet d'enlever quelques variables :
 
 - Alcohol_ConsumptionNone
 
-On réalise un test de sous-modèle contre le modèle complet, qui accepte le sous-modèle.
+On réalise ensuite un test de sous-modèle pour confirmer le modèle donner par AIC. On ne rejette pas l'hypothèse H0 donc on peut simplifier le modèle en un modèle additif.

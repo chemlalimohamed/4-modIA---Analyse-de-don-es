@@ -248,11 +248,11 @@ fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
 fviz_mca_var(res.mca, repel = T)
 ```
 
-Les deux premiers axes de l’ACM représentent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Les valeurs propres diminuent progressivement, sans rupture nette : l’information est donc répartie sur plusieurs dimensions. Le premier plan factoriel offre ainsi une représentation partielle des associations entre modalités, mais permet néanmoins de dégager certaines tendances :
+Les deux premiers axes de l’ACM représentent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Les valeurs propres diminuent progressivement, sans rupture nette : l’information est donc répartie sur plusieurs dimensions. Le premier plan factoriel donne une représentation partielle des associations entre modalités, mais permet quand même de dégager certaines tendances :
 
-- Le premier axe est principalement construit par les modalités Yes, Smoking_Status_1 et Smoking_Status_0, dont les contributions dépassent la contribution moyenne. Il oppose notamment Yes et Smoking_Status_0, situées du côté positif, à Smoking_Status_1, située du côté négatif. L’interprétation précise de cette opposition nécessite de connaître la signification du codage de ces modalités.
+- Le premier axe ne permet pas de tirer de conclusions intéressantes.
 
-- Le deuxième axe oppose notamment les consommations d’alcool Heavy et Moderate, respectivement du côté positif et du côté négatif. Les modalités Physical_Activity_Level_2 et Physical_Activity_Level_3 contribuent également fortement à cet axe et se situent de part et d’autre de l’origine. Le sexe participe aussi à cette opposition, avec Homme du côté positif et Femme du côté négatif.
+- Le deuxième axe oppose notamment les modalités Physical_Activity_Level_3 et consomation d'alcool Heavy.
 
 - La projection des individus, avec un habillage selon la consommation d’alcool, confirme cette organisation : les individus de la catégorie Heavy se situent majoritairement dans la partie supérieure du plan, tandis que ceux de la catégorie Moderate se trouvent plutôt dans la partie inférieure. Les groupes présentent toutefois un recouvrement.
 

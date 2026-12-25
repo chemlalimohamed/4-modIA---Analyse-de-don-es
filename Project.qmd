@@ -65,7 +65,6 @@ library(FactoMineR)
 library(factoextra)
 library(corrplot)
 library(reticulate)
-library(glmnet)
 ```
 
 ```{r}
@@ -80,9 +79,19 @@ n_ind <- nrow(dataset)
 n_quanti <- ncol(dataset_quanti)
 n_quali <- ncol(dataset_quali)
 
+n_manquants <- sum(is.na(dataset))
+n_ind_incomplets <- sum(rowSums(is.na(dataset)) > 0)
+
+bilan_manquants <- data.frame(
+  Variable = names(dataset),
+  Manquants = colSums(is.na(dataset))
+)
+
 n_ind
 n_quanti
 n_quali
+n_manquants
+bilan_manquants
 ```
 
 \vspace{1cm}
@@ -297,172 +306,57 @@ Pas encore commencer cette partie la, à voir après la période entreprise de d
 
 # Clustering des individus
 
-En cours par Mohamed Ahidar puis Dorian une fois partie analyse descriptives ACP, ACM rédiger
+A rédiger
 
 # Étude de la variable Cholesterol_LDL
 
-En cours, par Mohamed et Nordine
+En cours, par Chemlali et Nordine
 
 # Étude de la variable Heart_Disease_Risk
 
-Nous cherchons à étudier les associations entre les caractéristiques des individus et leur niveau de risque de maladie cardiaque. La variable réponse étant binaire, nous utilisons une régression logistique. Nous codons la catégorie High Risk par 1 et la catégorie Low Risk par 0.\
-\
-Le premier niveau du facteur est la référence : R modélise donc ici la probabilité de High Risk.
+La variable Heart_Disease_Risk est une variable qualitative binaire (Low_Risk ou High_Risk). Cela va naturellement orienter le choix du modèle vers un modèle de régression logistique.
 
 ```{r}
+
 dataset$Heart_Disease_Risk <- factor(dataset$Heart_Disease_Risk,levels = c("Low Risk", "High Risk"))
 reglog_complet = glm(Heart_Disease_Risk ~ ., data = dataset, family = binomial)
 summary(reglog_complet)
 ```
 
-Nous comparons le modèle complet au modèle contenant uniquement une constante à l’aide du test du rapport de vraisemblance.
-
 ```{r}
+pseudoR2 = 1 - (reglog_complet$deviance / reglog_complet$null.deviance)
+pseudoR2
+
 reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
 anova(reglog_null, reglog_complet, test = "Chisq")
 ```
 
-Le test du rapport de vraisemblance conduit à rejeter l’hypothèse de nullité conjointe des coefficients des variables explicatives au seuil de 5 %. Le modèle complet apporte donc une amélioration significative de l’ajustement par rapport au modèle contenant uniquement une constante.
+Le pseudo-R² indique une amélioration limitée de la log-vraisemblance par rapport au modèle avec constante seule.
 
-Nous réalisons ensuite une sélection backward selon le critère AIC où k est le nombre de paramètres estimés. À partir du modèle complet, la procédure retire à chaque étape le terme dont la suppression conduit au plus petit AIC, à condition d’améliorer le critère. Elle s’arrête lorsqu’aucune suppression supplémentaire ne diminue l’AIC.
-
-```{r}
-modele_AIC <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
-
-modele_BIC <- step(reglog_complet, direction = "backward", k = log(nobs(reglog_complet)),trace = FALSE)
-
-# Variables retenues
-formula(modele_AIC)
-formula(modele_BIC)
-
-# Comparaison des critères
-AIC(modele_AIC, modele_BIC)
-BIC(modele_AIC, modele_BIC)
-```
-
-La sélection descendante selon l’AIC conduit à conserver dix variables explicatives et à retirer BMI, Diastolic_BP, Cholesterol_HDL et Alcohol_Consumption. Le modèle obtenu présente un AIC de 2379,577.
-
-La sélection selon le BIC conduit à un modèle plus parcimonieux comprenant sept variables : Age, Weight_kg, Systolic_BP, Cholesterol_LDL, Smoking_Status, Physical_Activity_Level et Family_History. Par rapport au modèle AIC, il exclut également Gender, Height_cm et Cholesterol_Total. Son BIC vaut 2439,284. Cette sélection plus restrictive est cohérente avec la pénalisation plus forte du nombre de paramètres par le BIC.
-
-On va comparer ces deux modèles à notre modèle complet.
+Le test ne met pas en évidence d’amélioration significative de l’ajustement apportée par les termes supplémentaires du modèle complet. Nous retenons le modèle réduit pour sa parcimonie.
 
 ```{r}
-anova(modele_AIC, reglog_complet, test = "Chisq")
+modelbest <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
+
+formula(modelbest)
+summary(modelbest)
+AIC(modelbest)
 ```
 
 ```{r}
-anova(modele_BIC, reglog_complet, test = "Chisq")
+anova(modelbest, reglog_complet, test = "Chisq")
 ```
 
-Au seuil de 5 %, les tests du rapport de vraisemblance ne mettent pas en évidence d’amélioration significative de l’ajustement apportée par le modèle complet, que ce soit par rapport au modèle AIC (p = 0,8914) ou au modèle BIC (p=0,2077).
+Le critère AIC nous permet et d'enlever quelques variables :
 
-Nous retenons le modèle sélectionné par BIC pour sa parcimonie : il comprend sept variables explicatives, contre dix pour le modèle AIC.
+- BMI
 
-Nous complétons l’étude par une régression logistique LASSO afin de comparer les termes retenus avec ceux sélectionnés par l’AIC et le BIC.
+- Diastolic_BP
 
-```{r}
-lambda_seq <- 10^(seq(-4, 4, 0.01))
+- Cholesterol_HDL
 
-Y <- as.integer(gsub("_", " ", dataset$Heart_Disease_Risk) == "High Risk")
-X <- model.matrix(~ . - Heart_Disease_Risk, data = dataset)[, -1]
+- Alcohol_ConsumptionModerate
 
-tildeX <- scale(X)
+- Alcohol_ConsumptionNone
 
-fitlasso <- glmnet(
-  x = tildeX,
-  y = Y,
-  alpha = 1,
-  lambda = lambda_seq,
-  family = "binomial",
-  intercept = TRUE,
-  standardize = FALSE
-)
-```
-
-```{r}
-df <- data.frame(
-  lambda = rep(fitlasso$lambda, ncol(tildeX)),
-  theta = as.vector(t(as.matrix(fitlasso$beta))),
-  variable = rep(
-    colnames(tildeX),
-    each = length(fitlasso$lambda)
-  )
-)
-
-g3 <- ggplot(df, aes(x = lambda, y = theta, col = variable)) +
-  geom_line() +
-  theme_minimal() +
-  theme(legend.position = "bottom") +
-  scale_x_log10() +
-  labs(
-    x = expression(lambda),
-    y = "Coefficient",
-    color = "Terme"
-  )
-
-g3
-```
-
-Le graphique représente les chemins de régularisation des coefficients du LASSO en fonction de lambda, sur une échelle logarithmique. Lorsque la pénalisation augmente, les coefficients sont progressivement ramenés à zéro, ce qui conduit à une sélection des termes du modèle.
-
-Les coefficients associés à Smoking_Status1, Family_HistoryYes et Systolic_BP restent non nuls pour les pénalisations les plus élevées. Ils présentent une association positive avec les cotes de haut risque. À l’inverse, les modalités d’activité physique présentent des coefficients négatifs, notamment les niveaux 2 et 3. Les termes liés à la consommation d’alcool, au cholestérol HDL et à la pression diastolique sont annulés plus rapidement.
-
-Pour une pénalisation suffisamment forte, tous les coefficients représentés deviennent nuls : seule la constante subsiste. La sélection finale dépendra de la valeur de lambda choisie par validation croisée.
-
-Nous retenons la plus grande valeur de lambda dont la déviance moyenne ne dépasse pas le minimum augmenté d’une erreur standard estimée au minimum, on l'appelle lambda1se.
-
-```{r}
-set.seed(123)
-
-lasso_cv <- cv.glmnet(
-  x = tildeX,
-  y = Y,
-  alpha = 1,
-  lambda = lambda_seq,
-  family = "binomial",
-  intercept = TRUE,
-  standardize = FALSE,
-  nfolds = 10,
-  type.measure = "deviance"
-)
-
-best_lambda <- lasso_cv$lambda.min
-lambda1se <- lasso_cv$lambda.1se
-
-best_lambda
-lambda1se
-```
-
-```{r}
-g3 +
-  geom_vline(
-    xintercept = best_lambda,
-    linetype = "dotted",
-    color = "red"
-  ) +
-  geom_vline(
-    xintercept = lambda1se,
-    linetype = "dotted",
-    color = "blue"
-  )
-```
-
-La validation croisée fournit deux valeurs : lambda_min 0,00110 (rouge), qui minimise la déviance moyenne, et lambda1se 0,02089 (bleu), qui applique une pénalisation plus forte tout en conservant une déviance faible.
-
-Avec lambda_min, de nombreux coefficients restent non nuls. À l’inverse, lambda1se conduit à une sélection plus parcimonieuse. Les coefficients associés au statut tabagique, aux antécédents familiaux et à la pression systolique restent positifs, tandis que certaines modalités d’activité physique conservent des coefficients négatifs. Nous retenons lambda1se 0,02089, conformément à la démarche du TP, afin de privilégier un modèle plus parcimonieux.
-
-```{r}
-formula(modele_AIC)
-formula(modele_BIC)
-
-coefficients_lasso <- coef(lasso_cv, s = "lambda.1se")
-coefficients_lasso[which(coefficients_lasso != 0), , drop = FALSE]
-```
-
-Les sélections par AIC, BIC et LASSO présentent plusieurs termes communs : l’âge, la pression systolique, le cholestérol LDL, le statut tabagique, les antécédents familiaux et les indicatrices des niveaux 2 et 3 d’activité physique. Cette concordance montre une stabilité de leur sélection vis-à-vis de la méthode utilisée.
-
-Le BIC conduit à un modèle plus parcimonieux que l’AIC, en excluant également le sexe, la taille et le cholestérol total. Le LASSO retient quant à lui l’IMC plutôt que le poids et annule l’indicatrice du niveau 1 d’activité physique. Ces différences illustrent notamment la possible redondance entre les variables décrivant la corpulence.
-
-Dans le modèle LASSO, les coefficients retenus sont positifs, à l’exception de ceux des niveaux 2 et 3 d’activité physique, associés à des cotes de haut risque plus faibles que le niveau 0. Ces associations ne permettent pas de conclure à des effets causaux.
-
-Nous retenons le modèle BIC pour poursuivre l’interprétation avec un nombre limité de variables, le LASSO apportant une comparaison complémentaire.
+On réalise ensuite un test de sous-modèle pour confirmer le modèle donner par AIC. On ne rejette pas l'hypothèse H0 donc on peut simplifier le modèle en un modèle additif.

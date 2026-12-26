@@ -84,13 +84,9 @@ n_quanti
 n_quali
 ```
 
-```{=html}
-<!--
-# Introduction
+# Introduction {.unnumbered}
 
-À rédiger une fois le plan définitif fixé.
--->
-```
+\newpage
 
 # Analyse statistique du jeu de données
 
@@ -114,6 +110,8 @@ colnames(tableau_stats) <- c("Min", "Q1", "Médiane", "Moyenne",
 knitr::kable(tableau_stats, digits = 2)
 ```
 
+Les individus sont âgés de 25 à 85 ans, avec un âge médian de 56 ans (@tbl-stats-quanti). Les variables présentent des dispersions sensiblement différentes, avec des écarts-types allant de 4,30 pour l'IMC à 28,85 pour le cholestérol total. Cette hétérogénéité des échelles justifiera le recours à une ACP centrée-réduite.
+
 ```{r}
 #| include: false
 #| fig-height: 4
@@ -128,13 +126,17 @@ ggplot(tidyr::gather(dataset_quanti, variable, valeur),
 ```
 
 ```{r}
-#| fig-height: 4.1
+#| label: fig-correlations
+#| fig-cap: "Matrice des corrélations des variables quantitatives"
+#| fig-height: 2.8
+#| fig-pos: H
 #| fig-align: center
 
-corrplot(cor(dataset_quanti), method = "ellipse", tl.col = "black", tl.srt = 45)
+corrplot(cor(dataset_quanti), method = "ellipse", tl.col = "black", tl.srt = 45,
+         tl.cex = 0.78, cl.cex = 0.72)
 ```
 
-Les corrélations les plus fortes concernent le cholestérol total et le LDL ($r = 0{,}894$), les pressions systolique et diastolique ($r = 0{,}886$), puis le poids et l’IMC ($r = 0{,}817$). Le poids intervient directement dans le calcul de l’IMC.
+Les corrélations les plus fortes (@fig-correlations) concernent le cholestérol total et le LDL ($r = 0{,}894$), les pressions systolique et diastolique ($r = 0{,}886$), puis le poids et l’IMC ($r = 0{,}817$). Le poids intervient directement dans le calcul de l’IMC.
 
 \clearpage
 
@@ -175,7 +177,7 @@ ggplot(tidyr::gather(dataset_quali, variable, modalite),
   theme_minimal()
 ```
 
-Les individus classés à haut risque représentent 57,4 % de l’échantillon. Par ailleurs, 16,8 % des individus déclarent des antécédents familiaux.
+Les femmes (50,1 %) et les hommes (49,9 %) sont représentés à parts presque égales (@tbl-stats-quali). Les deux classes de la variable réponse étudiée en régression logistique sont relativement équilibrées, avec 57,4 % d’individus à haut risque et 42,6 % à faible risque. Les antécédents familiaux concernent 16,8 % des individus et la consommation importante d’alcool, 11,0 %.
 
 ### Âge et risque cardiaque
 
@@ -197,12 +199,14 @@ ggplot(dataset, aes(x = Age)) +
 ```
 
 ```{r}
+#| label: fig-age-risque
+#| fig-cap: "Distribution de l’âge selon le risque cardiaque"
 #| fig-height: 2.7
 #| fig-align: center
 
 ggplot(dataset, aes(x = Heart_Disease_Risk, y = Age)) +
   geom_boxplot(fill = "lightblue", width = 0.5) +
-  labs(title = "Distribution de l'âge selon le risque cardiaque",
+  labs(title = NULL,
        x = "Niveau de risque",
        y = "Âge (années)") +
   theme_minimal()
@@ -225,7 +229,7 @@ knitr::kable(stats_age,
              caption = "Statistiques de l'âge selon le niveau de risque cardiaque")
 ```
 
-Les individus à haut risque sont en moyenne plus âgés que ceux à faible risque (58,02 contre 52,34 ans). Les distributions se recouvrent toutefois largement et leurs écarts-types sont proches de 12,93 ans dans les deux groupes.
+Les individus à haut risque sont en moyenne plus âgés que ceux à faible risque (58,02 contre 52,34 ans). Les distributions se recouvrent toutefois largement (@fig-age-risque) et leurs écarts-types sont proches de 12,93 ans dans les deux groupes. La régression logistique permettra d’étudier si l’association observée entre l’âge et le risque cardiaque persiste après prise en compte des autres variables explicatives.
 
 \clearpage
 
@@ -236,6 +240,8 @@ Les individus à haut risque sont en moyenne plus âgés que ceux à faible risq
 Les neuf variables quantitatives ont des unités et des dispersions différentes. Nous réalisons donc une ACP centrée réduite.
 
 ```{r}
+#| label: fig-eboulis
+#| fig-cap: "Éboulis des valeurs propres de l’ACP"
 #| fig-height: 2.35
 #| fig-align: center
 
@@ -244,14 +250,14 @@ respca <- PCA(dataset_quanti, ncp = 9, scale.unit = TRUE, graph = FALSE)
 fviz_eig(respca, ncp = 9, addlabels = TRUE,
          barfill = "steelblue",
          barcolor = "steelblue",
-         main = "Éboulis des valeurs propres",
+         main = "",
          xlab = "Axe principal",
          ylab = "Pourcentage d'inertie (%)") +
   ylim(0, 40) +
   theme_minimal()
 ```
 
-Les trois premiers axes sont les seuls dont la valeur propre dépasse 1. Ils restituent 75,5 % de l’inertie totale, contre 57,9 % pour le premier plan.
+Selon le critère de Kaiser, nous retenons les trois premiers axes, seuls à présenter une valeur propre supérieure à 1 (@fig-eboulis). Ils restituent 75,5 % de l’inertie totale, contre 57,9 % pour le premier plan.
 
 ```{r}
 #| include: false
@@ -272,6 +278,8 @@ grid.arrange(g1, g2, ncol = 2)
 ```
 
 ```{r}
+#| label: fig-acp-plan12
+#| fig-cap: "Cercle des corrélations dans le plan (1, 2)"
 #| fig-height: 3.55
 #| fig-align: center
 
@@ -280,17 +288,19 @@ fviz_pca_var(respca,
              repel = TRUE,
              col.var = "steelblue",
              labelsize = 3) +
-  labs(title = "Cercle des corrélations") +
+  labs(title = NULL) +
   theme_minimal()
 ```
 
-L’axe 1 (32,7 %) traduit une augmentation conjointe de l’âge, de l’IMC, des pressions artérielles et des taux de cholestérol total et LDL. Le cholestérol total et la pression systolique y contribuent le plus (16,0 % et 15,4 %).
+Sur le cercle des corrélations (@fig-acp-plan12), l’axe 1 (32,7 %) traduit une augmentation conjointe de l’âge, de l’IMC, des pressions artérielles et des taux de cholestérol total et LDL. Le cholestérol total et la pression systolique y contribuent le plus (16,0 % et 15,4 %).
 
 L’axe 2 (25,2 %) oppose le poids, la taille et l’IMC au cholestérol HDL. Le poids contribue à hauteur de 27,2 % à cet axe et est bien représenté sur le premier plan ($\cos^2$ cumulé de 0,93).
 
 \clearpage
 
 ```{r}
+#| label: fig-acp-sexe
+#| fig-cap: "Projection des individus selon le sexe dans le plan (1, 2)"
 #| fig-height: 3.15
 #| fig-align: center
 
@@ -300,13 +310,13 @@ fviz_pca_ind(respca,
              pointsize = 1,
              alpha.ind = 0.5,
              palette = c("steelblue", "coral")) +
-  labs(title = "Projection des individus selon le sexe",
+  labs(title = NULL,
        color = "Sexe",
        shape = "Sexe") +
   theme_minimal()
 ```
 
-Les hommes se projettent davantage du côté négatif de l’axe 2, associé à un poids et une taille plus élevés. Leur poids moyen est de 83,36 kg contre 69,78 kg chez les femmes. Les deux groupes se recouvrent néanmoins largement.
+Sur le premier plan factoriel (@fig-acp-sexe), les hommes se projettent davantage du côté négatif de l’axe 2, associé à un poids et une taille plus élevés. Leur poids moyen est de 83,36 kg contre 69,78 kg chez les femmes. Les deux groupes se recouvrent néanmoins largement.
 
 **Apport du troisième axe**
 
@@ -322,6 +332,8 @@ fviz_contrib(respca, choice = "var", axes = 3) +
 ```
 
 ```{r}
+#| label: fig-acp-plan13
+#| fig-cap: "Cercle des corrélations dans le plan (1, 3)"
 #| fig-height: 3.6
 #| fig-align: center
 
@@ -331,11 +343,11 @@ fviz_pca_var(respca,
              repel = TRUE,
              col.var = "steelblue",
              labelsize = 3) +
-  labs(title = "Cercle des corrélations du plan (1,3)") +
+  labs(title = NULL) +
   theme_minimal()
 ```
 
-Sur le premier plan, les deux mesures de pression artérielle et les taux de cholestérol total et LDL sont proches. L’axe 3 (17,6 %) distingue ces deux groupes de variables. Les pressions se projettent du côté positif et les taux de cholestérol du côté négatif.
+Sur le premier plan (@fig-acp-plan12), les deux mesures de pression artérielle et les taux de cholestérol total et LDL sont proches. L’axe 3 (17,6 %) distingue ces deux groupes de variables (@fig-acp-plan13). Les pressions se projettent du côté positif et les taux de cholestérol du côté négatif.
 
 Ces quatre variables représentent 99,6 % des contributions à cet axe. Leurs $\cos^2$ cumulés sur le plan (1, 3) sont compris entre 0,80 et 0,84.
 
@@ -383,6 +395,8 @@ grid.arrange(g1, g2, ncol = 1)
 Les deux premiers axes restituent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Le premier plan ne donne donc qu’une vue partielle des associations entre modalités.
 
 ```{r}
+#| label: fig-acm-plan12
+#| fig-cap: "Projection des modalités sur le premier plan factoriel"
 #| fig-height: 4.7
 #| fig-align: center
 
@@ -393,11 +407,11 @@ fviz_mca_var(res.mca,
              col.var = "steelblue",
              col.quali.sup = "coral",
              labelsize = 3) +
-  labs(title = "Projection des modalités sur le premier plan factoriel") +
+  labs(title = NULL) +
   theme_minimal()
 ```
 
-L’axe 1 oppose notamment la présence d’antécédents familiaux (*Yes*) et le statut tabagique 0 au statut tabagique 1 et au niveau d’activité physique 3. Les antécédents familiaux et le statut tabagique représentent ensemble 71,1 % des contributions à cet axe.
+Sur le premier plan (@fig-acm-plan12), l’axe 1 oppose notamment la présence d’antécédents familiaux (*Yes*) et le statut tabagique 0 au statut tabagique 1 et au niveau d’activité physique 3. Les antécédents familiaux et le statut tabagique représentent ensemble 71,1 % des contributions à cet axe.
 
 L’axe 2 oppose les modalités *Heavy* et activité physique de niveau 2 aux modalités *Moderate* et activité physique de niveau 3. La consommation d’alcool ($\eta^2 = 0{,}432$) et l’activité physique ($\eta^2 = 0{,}400$) sont les deux variables les plus liées à cet axe.
 
@@ -450,6 +464,8 @@ knitr::kable(cos2_risque, digits = 3)
 Les modalités *High Risk* et *Low Risk*, projetées en supplément, sont proches de l’origine sur le premier plan. Parmi les huit axes, c’est sur l’axe 8 (11,1 % de l’inertie) qu’elles sont le mieux représentées. Leur $\cos^2$ reste cependant faible (0,098 pour chacune).
 
 ```{r}
+#| label: fig-acm-plan18
+#| fig-cap: "Statut tabagique, antécédents et risque sur le plan (1, 8)"
 #| fig-height: 4.5
 #| fig-align: center
 
@@ -462,11 +478,11 @@ fviz_mca_var(res.mca,
              col.var = "steelblue",
              col.quali.sup = "coral",
              labelsize = 3.5) +
-  labs(title = "Statut tabagique, antécédents et risque sur le plan (1, 8)") +
+  labs(title = NULL) +
   theme_minimal()
 ```
 
-Le statut tabagique et les antécédents familiaux représentent 82,0 % des contributions à l’axe 8. Nous avons donc limité la projection à ces deux variables et au risque cardiaque.
+Le statut tabagique et les antécédents familiaux représentent 82,0 % des contributions à l’axe 8. Nous avons donc limité la projection (@fig-acm-plan18) à ces deux variables et au risque cardiaque.
 
 Sur l’axe 1, le statut tabagique 1 et la présence d’antécédents familiaux s’opposent. Sur l’axe 8, ils se trouvent tous deux du côté positif, comme la modalité *High Risk* (0,27). La modalité *Low Risk* se situe du côté négatif (−0,36).
 
@@ -572,11 +588,14 @@ knitr::kable(tests,
              digits = 4)
 ```
 
-L’AIC conserve dix variables et le BIC sept. Le BIC écarte en plus le sexe, la taille et le cholestérol total. Les tests du rapport de vraisemblance ne mettent pas en évidence de gain significatif du modèle complet par rapport aux modèles AIC ($p = 0{,}8914$) et BIC ($p = 0{,}2077$). Nous retenons le modèle BIC pour sa parcimonie.
+L’AIC conserve dix variables et le BIC sept (@tbl-criteres). Le BIC écarte en plus le sexe, la taille et le cholestérol total. Les tests du rapport de vraisemblance ne mettent pas en évidence de gain significatif du modèle complet par rapport aux modèles AIC ($p = 0{,}8914$) et BIC ($p = 0{,}2077$). Nous retenons le modèle BIC pour sa parcimonie.
 
 ## Interprétation du modèle retenu
 
 ```{r}
+#| label: tbl-odds-ratios
+#| tbl-cap: "Odds ratios du modèle sélectionné par BIC"
+
 OR <- exp(coef(modele_BIC))
 IC <- exp(confint.default(modele_BIC))
 
@@ -585,14 +604,13 @@ tableau_OR <- cbind(OR, IC)
 knitr::kable(
   tableau_OR[-1, ],
   digits = 3,
-  col.names = c("Odds ratio", "IC 2.5 %", "IC 97.5 %"),
-  caption = "Odds ratios du modèle sélectionné par BIC"
+  col.names = c("Odds ratio", "IC 2.5 %", "IC 97.5 %")
 )
 ```
 
-Toutes choses égales par ailleurs, la cote de haut risque est multipliée par 4,33 en présence d’antécédents familiaux et par 3,58 pour le statut tabagique 1 par rapport au statut 0. Ces associations vont dans le sens des observations faites sur l’axe 8 de l’ACM.
+D’après les odds ratios du modèle retenu (@tbl-odds-ratios), toutes choses égales par ailleurs, les odds d’appartenir au groupe à haut risque sont multipliées par 4,33 en présence d’antécédents familiaux et par 3,58 pour le statut tabagique 1 par rapport au statut 0. Ces associations vont dans le sens des observations faites sur l’axe 8 de l’ACM.
 
-Par rapport au niveau d’activité physique 0, les niveaux 1, 2 et 3 sont associés à des cotes inférieures de 44 %, 63 % et 73 %. Une hausse de 10 unités de pression systolique est associée à une cote multipliée par 1,43.
+Par rapport au niveau d’activité physique 0, les niveaux 1, 2 et 3 sont associés à des odds inférieures de 44 %, 63 % et 73 %. Une hausse de 10 unités de pression systolique est associée à des odds multipliées par 1,43.
 
 Les intervalles de confiance à 95 % ne tiennent pas compte de la sélection des variables sur les mêmes données.
 
@@ -637,7 +655,7 @@ g3 <- ggplot(df, aes(x = lambda, y = theta, col = variable)) +
   geom_line(linewidth = 0.7) +
   scale_x_log10() +
   coord_cartesian(xlim = c(0.0001, 0.3)) +
-  labs(title = "Chemins de régularisation du LASSO",
+  labs(title = NULL,
        x = expression(lambda),
        y = "Coefficient",
        color = NULL) +
@@ -649,7 +667,9 @@ g3 <- ggplot(df, aes(x = lambda, y = theta, col = variable)) +
 ```
 
 ```{r}
-#| fig-height: 2.35
+#| label: fig-lasso-cv
+#| fig-cap: "Déviance moyenne en validation croisée"
+#| fig-height: 2
 #| fig-align: center
 
 set.seed(123)
@@ -682,15 +702,17 @@ ggplot(df2, aes(x = lambda)) +
   geom_vline(xintercept = lambda1se, color = "blue", linetype = "dashed") +
   scale_x_log10() +
   coord_cartesian(xlim = c(0.0001, 0.1)) +
-  labs(title = "Déviance moyenne en validation croisée",
+  labs(title = NULL,
        x = expression(lambda),
        y = "Déviance moyenne") +
   theme_minimal()
 ```
 
-La déviance moyenne est minimale pour $\lambda_{\min} = 0{,}00110$ (rouge). Nous retenons $\lambda_{1\mathrm{se}} = 0{,}02089$ (bleu), la plus forte pénalisation pour laquelle la déviance moyenne reste à moins d’une erreur standard du minimum.
+La déviance moyenne est minimale pour $\lambda_{\min} = 0{,}00110$ (rouge, @fig-lasso-cv). Nous retenons $\lambda_{1\mathrm{se}} = 0{,}02089$ (bleu), la plus forte pénalisation pour laquelle la déviance moyenne reste à moins d’une erreur standard du minimum. Ces deux valeurs sont également indiquées sur les chemins de régularisation (@fig-lasso-chemins).
 
 ```{r}
+#| label: fig-lasso-chemins
+#| fig-cap: "Chemins de régularisation du LASSO"
 #| fig-height: 3.4
 #| fig-align: center
 

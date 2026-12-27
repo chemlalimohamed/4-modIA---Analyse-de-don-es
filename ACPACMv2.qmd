@@ -1,0 +1,236 @@
+---
+title: "ACP et ACM Propres"
+author: 
+  - name: "tout le monde"
+date: "`r Sys.Date()`"
+format: 
+  pdf:
+    toc: TRUE
+    toc-depth: 2
+    number-sections: true
+    header-includes:
+      - \usepackage{color}
+      - \newcommand{\X}{\mathbf{X}}
+execute: 
+  warning: false
+  message: false
+---
+
+```{r}
+#| echo: false
+
+library(ggplot2)
+library(corrplot)
+library(FactoMineR)
+library(factoextra)
+library(gridExtra)
+library(knitr)
+library(reshape2)
+```
+
+Il s'agit de la rédaction propre pour les parties 1 et 2 de l'analyse factorielle, i.e ACP et ACM, faudra reprendre certains points des stats descriptives, pour le mettre en lien avec cette partie.
+
+\newpage
+
+## Récupération des données
+
+```{r}
+#| echo: false
+don <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+
+don$Gender <- as.factor(don$Gender)
+don$Smoking_Status <- as.factor(don$Smoking_Status)
+don$Alcohol_Consumption <- as.factor(don$Alcohol_Consumption)
+don$Physical_Activity_Level <- as.factor(don$Physical_Activity_Level)
+don$Family_History <- as.factor(don$Family_History)
+don$Heart_Disease_Risk <- as.factor(don$Heart_Disease_Risk)
+
+summary(don)
+```
+
+*Transition dernière partie de Dorian :* L'analyse descriptive a mis en évidence de fortes corrélations ainsi qu'une différence d'échelle sur les variables quantitatives : les écarts types vont de 4,30 pour l'IMC à 28,85 pour le cholestérol total. Afin de résumer ces données sans redondance et de visualiser les patients en faible dimension, nous passons à une ACP puis à une ACM.
+
+\newpage
+
+# Analyse factorielle
+
+## Analyse en Composantes Principales (ACP)
+
+Comme les variables quantitatives ont des unités et des variances très différentes, nous réalisons une ACP centrée et réduite pour éviter que le cholestérol total n'écrase les autres mesures. L'analyse porte sur les 9 variables quantitatives actives, tandis que les variables qualitatives `Gender` et `Heart_Disease_Risk` sont mises en variables supplémentaires pour colorer les individus et servir de support visuel à l'interprétation.
+
+### Choix du nombre d'axes factoriels
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 2.4
+#| fig-width: 5.8
+#| fig-cap: "Pourcentage d'inertie expliqué par chaque dimension de l'ACP"
+#| label: fig-eboulis
+#| fig-pos: "H"
+
+res_pca <- PCA(don, scale.unit = TRUE, quali.sup = c(2, 11:15), graph = FALSE)
+
+fviz_eig(res_pca, addlabels = TRUE, ylab = "% d'inertie",
+         xlab = "Dimensions", main = "") +
+  ylim(0, 38) + theme_minimal(base_size = 9.5)
+```
+
+La décroissance des valeurs propres (@fig-eboulis) montre une cassure nette après la troisième dimension. Ces trois premiers axes vérifient le critère de Kaiser (valeurs propres supérieures à 1) et résument `r round(res_pca$eig[3, 3], 1)` % de l'inertie totale : nous les conservons donc pour l'interprétation.
+
+### Analyse du premier plan factoriel de l'ACP
+
+Dans un premier temps, nous étudions le premier plan factoriel formé par les dimensions 1 et 2, qui résume `r round(sum(res_pca$eig[1:2, 2]), 1)` % de l'inertie totale de nos variables quantitatives. L'objectif est d'observer l'organisation des variables sur le cercle des corrélations (**A**), puis de croiser cette lecture avec la position des patients selon le genre (**B**) et le risque cardiaque (**C**).
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 3.4
+#| fig-width: 10.5
+#| fig-cap: "Cercle des corrélations (A) et Projection des patients colorés selon le genre (B) et le risque cardiaque (C) sur le premier plan factoriel"
+#| label: fig-abc
+#| fig-pos: "H"
+
+p1 <- fviz_pca_var(res_pca, axes = c(1, 2), col.var = "contrib", repel = TRUE,
+                   gradient.cols = c("#DCEEFB", "#7BC8F6", "#F7D038", "#F46D43", "#A50026"),
+                   title = "A", labelsize = 3) +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+
+p2 <- fviz_pca_ind(res_pca, axes = c(1, 2), geom = "point", pointsize = 0.8, alpha.ind = 0.5,
+                   habillage = "Gender", palette = c("#00AFBB", "#FC4E07"),
+                   addEllipses = TRUE, title = "B") +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+
+p3 <- fviz_pca_ind(res_pca, axes = c(1, 2), geom = "point", pointsize = 0.8, alpha.ind = 0.5,
+                   habillage = "Heart_Disease_Risk", palette = c("#E7B800", "#2E9FDF"),
+                   addEllipses = TRUE, title = "C") +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+
+grid.arrange(p1, p2, p3, ncol = 3)
+```
+
+Nous constatons que sur le premier plan factoriel (@fig-abc **A**), la première composante principale est corrélée positivement aux variables de santé et de profil (`Age`, `BMI`, `Weight_kg`, `Systolic_BP`, `Diastolic_BP`, `Cholesterol_Total`, `Cholesterol_LDL`), et s'oppose au bon cholestérol (`Cholesterol_HDL`) à gauche. En croisant avec la projection des patients (@fig-abc **C**), ceux à risque élevé sont un peu plus décalés vers la droite. Nous supposons donc que ce premier axe reflète surtout un profil de risque cardiovasculaire global, en liant directement le vieillissement et la prise de poids à une hausse de la tension et du mauvais cholestérol.
+
+La deuxième composante principale quant à elle oppose les variables morphologiques en bas (`Weight_kg`, `Height_cm`, `BMI`) à l'âge et au cholestérol en haut (@fig-abc **A**). Sur la projection (@fig-abc **B**), les hommes ressortent plutôt en bas et les femmes plutôt en haut, sans séparation marquée selon le risque cardiaque (@fig-abc **C**). Ainsi, nous remarquons que cet axe définit surtout le gabarit physique, en opposant les profils grands et lourds aux profils plus légers.
+
+### Analyse de la troisième composante principale
+
+Sur le premier plan (@fig-abc **A**), la contribution des variables de pression artérielle reste relativement faible par rapport aux autres variables. Nous regardons donc le cercle des corrélations sur le plan (1, 3), où la troisième composante principale explique `r round(res_pca$eig[3, 2], 1)` % de l'inertie totale.
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 2.5
+#| fig-width: 4.5
+#| fig-align: center
+#| fig-cap: "Cercle des corrélations sur le plan (1, 3) coloré selon la contribution des variables"
+#| label: fig-3d
+#| fig-pos: "H"
+
+fviz_pca_var(res_pca, axes = c(1, 3), col.var = "contrib", repel = TRUE,
+             gradient.cols = c("#DCEEFB", "#7BC8F6", "#F7D038", "#F46D43", "#A50026"),
+             title = "", labelsize = 3) + theme_minimal(base_size = 9)
+```
+
+Grâce au dégradé de contribution (@fig-3d), nous remarquons que l'axe 3 est fortement porté par la pression artérielle en haut (`Diastolic_BP`, `Systolic_BP`) en opposition au cholestérol en bas (`Cholesterol_Total`, `Cholesterol_LDL`), tandis que les variables morphologiques et l'âge interviennent très peu. De ce fait, cette composante principale permet de distinguer deux profils de risque différents : un profil plutôt marqué par une pression artérielle élevée et un autre par un taux élevé de "mauvais" cholestérol.
+
+### Synthèse de l'ACP
+
+En conclusion, l'ACP permet de caractériser les patients selon trois logiques :
+
+1.  Une dimension sur le niveau du risque cardiovasculaire global, traduisant un effet cumulé de l'âge et de la prise de poids sur la santé cardiaque.
+2.  Une dimension morphologique correspondant au gabarit physique des patients, sans lien direct avec le risque cardiaque.
+3.  Une dimension sur le profil de risque, qui départage les patients surtout concernés par la pression artérielle de ceux plutôt marqués par le mauvais cholestérol.
+
+## Analyse des Correspondances Multiples (ACM)
+
+Pour visualiser les patients à partir des $p = 5$ variables qualitatives actives ($K = 13$ modalités), nous réalisons ensuite une ACM. Nous plaçons `Heart_Disease_Risk` en variable supplémentaire afin qu'elle ne participe pas au calcul des axes, tout en permettant de vérifier si ces profils séparent les patients à risque.
+
+### Choix des axes et liaisons entre les variables
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 2.0
+#| fig-width: 9.5
+#| fig-cap: "Valeurs propres face au seuil 1/p = 0,20 en rouge (A) et rapports de corrélation eta² (B)"
+#| label: fig-mca-vp
+#| fig-pos: "H"
+
+res_mca <- MCA(don[, c(2, 11:15)], quali.sup = 6, graph = FALSE)
+
+eig_mca <- data.frame(Dim = factor(1:8), Val = res_mca$eig[, 1], Pct = res_mca$eig[, 2])
+m1 <- ggplot(eig_mca, aes(x = Dim, y = Val)) +
+  geom_col(fill = "steelblue", width = 0.65) +
+  geom_hline(yintercept = 0.20, linetype = "dashed", color = "red", linewidth = 0.7) +
+  geom_text(aes(label = paste0(round(Pct, 1), "%")), vjust = -0.4, size = 2.8) +
+  ylim(0, 0.26) + labs(title = "A", x = "Dimensions", y = "Valeurs propres") +
+  theme_minimal(base_size = 9)
+
+m2 <- fviz_mca_var(res_mca, choice = "mca.cor", repel = TRUE,
+                   title = "B", labelsize = 3) + theme_minimal(base_size = 9)
+
+grid.arrange(m1, m2, ncol = 2, widths = c(1, 1.15))
+```
+
+L'inertie totale vaut $\frac{K}{p} - 1 = 1,60$ sur 8 dimensions (@fig-mca-vp **A**). Quatre axes dépassent légèrement le seuil moyen $\frac{1}{p} = 0,20$, mais toutes les valeurs propres restent très proches de cette moyenne : comme chaque valeur propre correspond à la moyenne des rapports $\eta^2$, aucun axe ne parvient à capter plusieurs variables fortement liées à la fois. Ainsi, ces variables qualitatives sont donc peu liées entre elles.
+
+Les rapports $\eta^2$ (@fig-mca-vp **B**) séparent tout de même nos variables en deux groupes distincts : l'axe 1 correspond surtout aux antécédents familiaux et au tabac (`Family_History`, `Smoking_Status`), tandis que l'axe 2 porte sur les habitudes de vie et le genre (`Alcohol_Consumption`, `Physical_Activity_Level`, `Gender`). Nous conservons donc le premier plan factoriel (`r round(sum(res_mca$eig[1:2, 2]), 1)` % d'inertie), car ce sont les deux axes les plus informatifs et ils permettent déjà d'étudier ces deux logiques.
+
+### Vérification des contributions
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 1.8
+#| fig-width: 9.5
+#| fig-cap: "Contributions des modalités à la dimension 1 (A) et à la dimension 2 (B)"
+#| label: fig-mca-contrib
+#| fig-pos: "H"
+
+c1 <- fviz_contrib(res_mca, choice = "var", axes = 1, top = 6, title = "A : Dim 1") +
+  theme_minimal(base_size = 8.5)
+c2 <- fviz_contrib(res_mca, choice = "var", axes = 2, top = 6, title = "B : Dim 2") +
+  theme_minimal(base_size = 8.5)
+
+grid.arrange(c1, c2, ncol = 2)
+```
+
+Avant d'interpréter la représentation des modalités sur le premier plan factoriel, nous vérifions les contributions (@fig-mca-contrib), car en ACM une modalité rare s'éloigne de l'origine sans forcément peser sur la construction de l'axe. Ici, la dimension 1 (**A**) repose sur les antécédents familiaux (`Yes`) et le statut tabagique, alors que la dimension 2 (**B**) est dominée par la forte consommation d'alcool (`Heavy`) et les niveaux d'activité élevés (`Level_2`, `Level_3`). De ce fait, nous supposons que les oppositions sur ce plan sont principalement créées par les comportements les moins fréquents chez nos patients (`Yes`, `Heavy` et `Level_3`). (COMMENT POUR DORIAN DANS LA PARTIE 1 YA PAR EXEMPLE YES (300personne) et NO (+1700) donc les patients YES sont plus rare, je sais pas si je met en lien avec t'as partie 1 sa serais bien que tu l'es mis, juste 1 commentaire en 1ligne on verra))
+
+### Qualité de représentation et interprétation du premier plan
+
+```{r}
+#| echo: false
+#| warning: false
+#| fig-height: 2.5
+#| fig-width: 10.2
+#| fig-cap: "Représentation des modalités colorées selon le cos² (A) et Projection des patients selon le risque cardiaque (B) sur le premier plan factoriel"
+#| label: fig-mca-plan
+#| fig-pos: "H"
+
+m3 <- fviz_mca_var(res_mca, col.var = "cos2",
+                   gradient.cols = c("#8CC5E3", "#4292C6", "#F7D038", "#F46D43", "#A50026"),
+                   repel = TRUE, title = "A", labelsize = 2.8) +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+
+m4 <- fviz_mca_ind(res_mca, geom = "point", pointsize = 0.8, alpha.ind = 0.45,
+                   habillage = "Heart_Disease_Risk", palette = c("#E7B800", "#2E9FDF"),
+                   addEllipses = TRUE, title = "B") +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+
+grid.arrange(m3, m4, ncol = 2, widths = c(1.15, 1))
+```
+
+Ensuite, nous examinons le $\cos^2$ (@fig-mca-plan **A**) afin de valider la qualité de représentation des modalités. Les catégories les plus contributives sont bien projetées sur ce plan, mais `Physical_Activity_Level_0`, `Level_1` et `None` ont un $\cos^2$ très faible près de l'origine : leur position centrale reflète simplement une mauvaise projection ici, et non un profil moyen. (JSP SI JE DETAIL, JE PENSE C'EST SUFFISANT)
+
+Sur l'axe 1, le rapprochement entre `Yes` et `Smoking_Status_0` à droite (en face de `No` et `Smoking_Status_1` à gauche) traduit une association, puisque ces modalités de variables différentes concernent plus souvent les mêmes patients. Sur l'axe 2, `Heavy` et `Level_2` en haut s'opposent à `Level_3` et `Moderate` en bas, dessinant deux styles d'habitudes de vie différents. À l'inverse, au sein d'une même variable, les modalités bien représentées restent toutes éloignées les unes des autres, ce qui montre qu'elles caractérisent des groupes de patients distincts et non ressemblants.
+
+Enfin, sur le graphique des individus (@fig-mca-plan **B**), les ellipses de `High Risk` et `Low Risk` se recouvrent presque totalement et leurs centres tombent au même endroit près de l'origine (**A**). Les patients à risque et sans risque sont donc complètement mélangés. Donc ces variables qualitatives ne séparent pas visuellement le risque cardiaque.
+
+### Synthèse de l'ACM
+
+En résumé, cette ACM permet de dresser le bilan des associations entre modalités et des ressemblances entre patients :
+
+1.  Dans ce jeu de donnée, les habitudes de vie, le genre et les antécédents familiaux sont presque indépendants entre eux. On ne repère que deux oppositions locales (hérédité/tabac sur l'axe 1 et alcool/activité physique sur l'axe 2), avec des profils bien distincts au sein de chaque variable.
+2.  Les patients `High Risk` et `Low Risk` restent totalement mélangés sur la projection. Comme cette approche ne permet pas d'isoler le risque cardiaque, nous testerons dans la partie suivante la dépendance entre `Heart_Disease_Risk` et chaque variable qualitative prise séparément, avant de les intégrer à la modélisation finale. (PEUT ETRE à retravailler à la fin pour une meilleure transition)

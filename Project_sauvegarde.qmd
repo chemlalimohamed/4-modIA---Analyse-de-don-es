@@ -1,0 +1,791 @@
+---
+lang: fr
+format:
+  pdf:
+    papersize: a4
+    number-sections: true
+    colorlinks: true
+    toc: false
+    geometry:
+      - margin=22mm
+
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+\begin{titlepage}
+    \centering
+    \thispagestyle{empty}
+
+    \vspace*{4cm}
+
+    {\fontsize{24}{30}\selectfont \bfseries \textsc{Projet EMS} \par}
+
+    \vspace{0.5cm}
+    \vspace{4cm}
+
+    \large \textbf{Réalisé par :} \\
+    \vspace{0.4cm}
+    \large Mohamed \textsc{AHIDAR} \\
+    \large Dorian \textsc{AILLAS} \\
+    \large Nordine \textsc{BEN-OMAR} \\
+    \large Mohamed \textsc{CHEMLALI}
+
+    \vspace{1cm}
+    \small 5 février 2027
+
+    \vfill
+
+    {\scshape\Large INSA TOULOUSE \par}
+    \vspace{0.2cm}
+    {\scshape\large 4-ModIA \par}
+
+    \vspace{1cm}
+\end{titlepage}
+\pagenumbering{gobble}
+\hypersetup{linkcolor=black}
+\setcounter{tocdepth}{3}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+\hypersetup{linkcolor=blue}
+
+```{r}
+#| echo: false
+library(ggplot2)
+library(gridExtra)
+library(reshape2)
+library(FactoMineR)
+library(factoextra)
+library(corrplot)
+<<<<<<< HEAD
+library(reticulate)
+=======
+library(glmnet)
+
+options(knitr.kable.NA = "")
+>>>>>>> 36d2743e5e0857b93815a4dd576282b074e28fe2
+```
+
+```{r}
+#| echo: false
+#| include: false
+dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
+ind_var_quali <- c(2, 12, 13, 14, 15)
+dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
+dataset_quanti <- dataset[, sapply(dataset, is.numeric), drop = FALSE]
+dataset_quali <- dataset[, sapply(dataset, is.factor), drop = FALSE]
+
+n_ind <- nrow(dataset)
+n_quanti <- ncol(dataset_quanti)
+n_quali <- ncol(dataset_quali)
+
+n_manquants <- sum(is.na(dataset))
+n_ind_incomplets <- sum(rowSums(is.na(dataset)) > 0)
+
+bilan_manquants <- data.frame(
+  Variable = names(dataset),
+  Manquants = colSums(is.na(dataset))
+)
+
+n_ind
+n_quanti
+n_quali
+n_manquants
+bilan_manquants
+```
+
+```{=html}
+<!--
+# Introduction
+
+À rédiger une fois le plan définitif fixé.
+-->
+```
+
+# Analyse statistique du jeu de données
+
+## Exploration du jeu de données
+
+Le jeu de données comprend 2 099 individus, 9 variables quantitatives et 6 variables qualitatives, sans valeur manquante. Le statut tabagique et le niveau d’activité physique, codés numériquement, sont traités comme des variables qualitatives.
+
+### Variables quantitatives et corrélations
+
+```{r}
+#| label: tbl-stats-quanti
+#| tbl-cap: "Statistiques descriptives des variables quantitatives"
+
+tableau_stats <- t(sapply(dataset_quanti, summary))
+
+tableau_stats <- cbind(tableau_stats, sapply(dataset_quanti, sd))
+
+colnames(tableau_stats) <- c("Min", "Q1", "Médiane", "Moyenne",
+                             "Q3", "Max", "Écart-type")
+
+knitr::kable(tableau_stats, digits = 2)
+```
+
+```{r}
+#| include: false
+#| fig-height: 4
+
+ggplot(tidyr::gather(dataset_quanti, variable, valeur),
+       aes(x = "", y = valeur)) +
+  geom_boxplot(fill = "lightblue") +
+  facet_wrap(~ variable, scales = "free_y", ncol = 3) +
+  labs(title = "Distribution des variables quantitatives",
+       x = NULL, y = NULL) +
+  theme_minimal()
+```
+
+```{r}
+#| fig-height: 4.1
+#| fig-align: center
+
+corrplot(cor(dataset_quanti), method = "ellipse", tl.col = "black", tl.srt = 45)
+```
+
+Les corrélations les plus fortes concernent le cholestérol total et le LDL ($r = 0{,}894$), les pressions systolique et diastolique ($r = 0{,}886$), puis le poids et l’IMC ($r = 0{,}817$). Le poids intervient directement dans le calcul de l’IMC.
+
+\clearpage
+
+### Variables qualitatives
+
+```{r}
+#| label: tbl-stats-quali
+#| tbl-cap: "Répartition des variables qualitatives"
+
+df_quali <- tidyr::gather(dataset_quali, Variable, Modalite)
+
+tableau_quali <- as.data.frame(table(df_quali$Variable,
+                                     df_quali$Modalite))
+
+tableau_quali <- subset(tableau_quali, Freq > 0)
+
+tableau_quali <- tableau_quali[order(tableau_quali$Var1, tableau_quali$Var2), ]
+
+tableau_quali$Pourcentage <- 100 * tableau_quali$Freq / n_ind
+
+knitr::kable(tableau_quali,
+             col.names = c("Variable", "Modalité", "Effectif", "Pourcentage (%)"),
+             digits = 1,
+             row.names = FALSE)
+```
+
+```{r}
+#| include: false
+#| fig-height: 4.5
+#| fig-align: center
+
+ggplot(tidyr::gather(dataset_quali, variable, modalite),
+       aes(x = modalite)) +
+  geom_bar(fill = "steelblue", width = 0.7) +
+  facet_wrap(~ variable, scales = "free_x", ncol = 2) +
+  labs(title = "Répartition des variables qualitatives",
+       x = NULL, y = "Effectif") +
+  theme_minimal()
+```
+
+Les individus classés à haut risque représentent 57,4 % de l’échantillon. Par ailleurs, 16,8 % des individus déclarent des antécédents familiaux.
+
+### Âge et risque cardiaque
+
+```{r}
+#| include: false
+#| fig-height: 3
+#| fig-align: center
+
+moyenne_age <- mean(dataset$Age, na.rm = TRUE)
+
+ggplot(dataset, aes(x = Age)) +
+  geom_histogram(binwidth = 5, fill = "steelblue", color = "white") +
+  geom_vline(xintercept = moyenne_age, color = "red",
+             linetype = "dashed", linewidth = 0.8) +
+  labs(title = "Distribution de l'âge des individus",
+       x = "Âge (années)",
+       y = "Effectif") +
+  theme_minimal()
+```
+
+```{r}
+#| fig-height: 2.7
+#| fig-align: center
+
+ggplot(dataset, aes(x = Heart_Disease_Risk, y = Age)) +
+  geom_boxplot(fill = "lightblue", width = 0.5) +
+  labs(title = "Distribution de l'âge selon le risque cardiaque",
+       x = "Niveau de risque",
+       y = "Âge (années)") +
+  theme_minimal()
+```
+
+```{r}
+#| include: false
+ages <- split(dataset$Age, dataset$Heart_Disease_Risk)
+
+stats_age <- data.frame(
+  Effectif = sapply(ages, length),
+  Moyenne = sapply(ages, mean),
+  Mediane = sapply(ages, median),
+  Ecart_type = sapply(ages, sd)
+)
+
+knitr::kable(stats_age,
+             col.names = c("Effectif", "Moyenne", "Médiane", "Écart-type"),
+             digits = 2,
+             caption = "Statistiques de l'âge selon le niveau de risque cardiaque")
+```
+
+Les individus à haut risque sont en moyenne plus âgés que ceux à faible risque (58,02 contre 52,34 ans). Les distributions se recouvrent toutefois largement et leurs écarts-types sont proches de 12,93 ans dans les deux groupes.
+
+\clearpage
+
+## Analyse factorielle
+
+### Analyse en composantes principales (ACP)
+
+Les neuf variables quantitatives ont des unités et des dispersions différentes. Nous réalisons donc une ACP centrée réduite.
+
+```{r}
+#| fig-height: 2.35
+#| fig-align: center
+
+respca <- PCA(dataset_quanti, ncp = 9, scale.unit = TRUE, graph = FALSE)
+
+fviz_eig(respca, ncp = 9, addlabels = TRUE,
+         barfill = "steelblue",
+         barcolor = "steelblue",
+         main = "Éboulis des valeurs propres",
+         xlab = "Axe principal",
+         ylab = "Pourcentage d'inertie (%)") +
+  ylim(0, 40) +
+  theme_minimal()
+```
+
+Les trois premiers axes sont les seuls dont la valeur propre dépasse 1. Ils restituent 75,5 % de l’inertie totale, contre 57,9 % pour le premier plan.
+
+```{r}
+#| include: false
+#| fig-height: 3.5
+#| fig-align: center
+
+g1 <- fviz_contrib(respca, choice = "var", axes = 1) +
+  labs(title = "Contributions à l'axe 1", x = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 8))
+
+g2 <- fviz_contrib(respca, choice = "var", axes = 2) +
+  labs(title = "Contributions à l'axe 2", x = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 8))
+
+grid.arrange(g1, g2, ncol = 2)
+```
+
+```{r}
+#| fig-height: 3.55
+#| fig-align: center
+
+set.seed(123)
+fviz_pca_var(respca,
+             repel = TRUE,
+             col.var = "steelblue",
+             labelsize = 3) +
+  labs(title = "Cercle des corrélations") +
+  theme_minimal()
+```
+
+L’axe 1 (32,7 %) traduit une augmentation conjointe de l’âge, de l’IMC, des pressions artérielles et des taux de cholestérol total et LDL. Le cholestérol total et la pression systolique y contribuent le plus (16,0 % et 15,4 %).
+
+L’axe 2 (25,2 %) oppose le poids, la taille et l’IMC au cholestérol HDL. Le poids contribue à hauteur de 27,2 % à cet axe et est bien représenté sur le premier plan ($\cos^2$ cumulé de 0,93).
+
+\clearpage
+
+```{r}
+#| fig-height: 3.15
+#| fig-align: center
+
+fviz_pca_ind(respca,
+             geom = "point",
+             habillage = dataset$Gender,
+             pointsize = 1,
+             alpha.ind = 0.5,
+             palette = c("steelblue", "coral")) +
+  labs(title = "Projection des individus selon le sexe",
+       color = "Sexe",
+       shape = "Sexe") +
+  theme_minimal()
+```
+
+Les hommes se projettent davantage du côté négatif de l’axe 2, associé à un poids et une taille plus élevés. Leur poids moyen est de 83,36 kg contre 69,78 kg chez les femmes. Les deux groupes se recouvrent néanmoins largement.
+
+**Apport du troisième axe**
+
+```{r}
+#| include: false
+#| fig-height: 3
+#| fig-align: center
+
+fviz_contrib(respca, choice = "var", axes = 3) +
+  labs(title = "Contributions à l'axe 3", x = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 8))
+```
+
+```{r}
+#| fig-height: 3.6
+#| fig-align: center
+
+set.seed(123)
+fviz_pca_var(respca,
+             axes = c(1, 3),
+             repel = TRUE,
+             col.var = "steelblue",
+             labelsize = 3) +
+  labs(title = "Cercle des corrélations du plan (1,3)") +
+  theme_minimal()
+```
+
+Sur le premier plan, les deux mesures de pression artérielle et les taux de cholestérol total et LDL sont proches. L’axe 3 (17,6 %) distingue ces deux groupes de variables. Les pressions se projettent du côté positif et les taux de cholestérol du côté négatif.
+
+Ces quatre variables représentent 99,6 % des contributions à cet axe. Leurs $\cos^2$ cumulés sur le plan (1, 3) sont compris entre 0,80 et 0,84.
+
+\clearpage
+
+### Analyse des correspondances multiples (ACM)
+
+Les cinq variables qualitatives actives regroupent 13 modalités. Nous projetons le niveau de risque cardiaque en variable supplémentaire afin qu’il n’intervienne pas dans la construction des axes.
+
+```{r}
+#| include: false
+#| fig-height: 2.5
+#| fig-align: center
+
+res.mca <- MCA(dataset_quali, quali.sup = 6, ncp = 8, graph = FALSE)
+
+fviz_eig(res.mca, addlabels = TRUE,
+         barfill = "steelblue",
+         barcolor = "steelblue",
+         main = "Éboulis des valeurs propres",
+         xlab = "Axe factoriel",
+         ylab = "Pourcentage d'inertie (%)") +
+  ylim(0, 18) +
+  theme_minimal()
+```
+
+```{r}
+#| include: false
+#| fig-height: 5
+#| fig-align: center
+
+g1 <- fviz_contrib(res.mca, choice = "var", axes = 1) +
+  coord_flip() +
+  labs(title = "Contributions à l'axe 1", x = NULL) +
+  theme_minimal()
+
+g2 <- fviz_contrib(res.mca, choice = "var", axes = 2) +
+  coord_flip() +
+  labs(title = "Contributions à l'axe 2", x = NULL) +
+  theme_minimal()
+
+grid.arrange(g1, g2, ncol = 1)
+```
+
+Les deux premiers axes restituent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Le premier plan ne donne donc qu’une vue partielle des associations entre modalités.
+
+```{r}
+#| fig-height: 4.7
+#| fig-align: center
+
+set.seed(123)
+fviz_mca_var(res.mca,
+             invisible = "quali.sup",
+             repel = TRUE,
+             col.var = "steelblue",
+             col.quali.sup = "coral",
+             labelsize = 3) +
+  labs(title = "Projection des modalités sur le premier plan factoriel") +
+  theme_minimal()
+```
+
+L’axe 1 oppose notamment la présence d’antécédents familiaux (*Yes*) et le statut tabagique 0 au statut tabagique 1 et au niveau d’activité physique 3. Les antécédents familiaux et le statut tabagique représentent ensemble 71,1 % des contributions à cet axe.
+
+L’axe 2 oppose les modalités *Heavy* et activité physique de niveau 2 aux modalités *Moderate* et activité physique de niveau 3. La consommation d’alcool ($\eta^2 = 0{,}432$) et l’activité physique ($\eta^2 = 0{,}400$) sont les deux variables les plus liées à cet axe.
+
+```{r}
+#| include: false
+#| fig-height: 2.8
+#| fig-align: center
+
+fviz_mca_ind(res.mca,
+             geom = "point",
+             habillage = "Alcohol_Consumption",
+             pointsize = 2,
+             alpha.ind = 0.7,
+             palette = c("coral", "steelblue", "seagreen")) +
+  labs(title = "Projection des individus selon la consommation d'alcool",
+       color = "Consommation d'alcool") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| include: false
+#| fig-height: 4.5
+#| fig-align: center
+
+fviz_mca_var(res.mca,
+             choice = "mca.cor",
+             repel = TRUE,
+             labelsize = 3.5,
+             ggtheme = theme_minimal()) +
+  labs(title = "Rapports de corrélation entre les variables et les axes")
+```
+
+```{r}
+#| include: false
+#| label: tbl-cos2-risque
+#| tbl-cap: "Qualité de représentation des modalités du risque cardiaque"
+
+cos2_risque <- res.mca$quali.sup$cos2
+
+colnames(cos2_risque) <- paste("Axe", 1:8)
+
+knitr::kable(cos2_risque, digits = 3)
+```
+
+\clearpage
+
+**Risque cardiaque et huitième axe**
+
+Les modalités *High Risk* et *Low Risk*, projetées en supplément, sont proches de l’origine sur le premier plan. Parmi les huit axes, c’est sur l’axe 8 (11,1 % de l’inertie) qu’elles sont le mieux représentées. Leur $\cos^2$ reste cependant faible (0,098 pour chacune).
+
+```{r}
+#| fig-height: 4.5
+#| fig-align: center
+
+set.seed(123)
+fviz_mca_var(res.mca,
+             axes = c(1, 8),
+             select.var = list(name = c("Yes", "No", "Smoking_Status_0", "Smoking_Status_1",
+                                        "High Risk", "Low Risk")),
+             repel = TRUE,
+             col.var = "steelblue",
+             col.quali.sup = "coral",
+             labelsize = 3.5) +
+  labs(title = "Statut tabagique, antécédents et risque sur le plan (1, 8)") +
+  theme_minimal()
+```
+
+Le statut tabagique et les antécédents familiaux représentent 82,0 % des contributions à l’axe 8. Nous avons donc limité la projection à ces deux variables et au risque cardiaque.
+
+Sur l’axe 1, le statut tabagique 1 et la présence d’antécédents familiaux s’opposent. Sur l’axe 8, ils se trouvent tous deux du côté positif, comme la modalité *High Risk* (0,27). La modalité *Low Risk* se situe du côté négatif (−0,36).
+
+Cette observation suggère une association que nous étudions ensuite par régression logistique, en tenant compte des autres caractéristiques des individus.
+
+\newpage
+
+# Tests d’hypothèses
+
+À rédiger.
+
+\newpage
+
+# Clustering des individus
+
+<<<<<<< HEAD
+A rédiger
+
+# Étude de la variable Cholesterol_LDL
+
+En cours, par Chemlali et Nordine
+
+# Étude de la variable Heart_Disease_Risk
+
+La variable Heart_Disease_Risk est une variable qualitative binaire (Low_Risk ou High_Risk). Cela va naturellement orienter le choix du modèle vers un modèle de régression logistique.
+
+```{r}
+=======
+En cours de rédaction par Mohamed Ahidar et Dorian.
+
+\newpage
+
+# Étude de la variable Cholesterol_LDL
+
+En cours de rédaction par Mohamed et Nordine.
+
+\newpage
+
+# Étude de la variable Heart_Disease_Risk
+
+Nous modélisons par régression logistique la probabilité d’appartenir à la catégorie *High Risk*. La catégorie de référence est *Low Risk*.
+
+## Sélection des variables
+
+```{r}
+#| include: false
+#| label: tbl-reglog
+#| tbl-cap: "Résultats de la régression logistique complète"
+>>>>>>> 36d2743e5e0857b93815a4dd576282b074e28fe2
+
+dataset$Heart_Disease_Risk <- factor(dataset$Heart_Disease_Risk,levels = c("Low Risk", "High Risk"))
+reglog_complet <- glm(Heart_Disease_Risk ~ ., data = dataset,family = binomial)
+
+<<<<<<< HEAD
+```{r}
+pseudoR2 = 1 - (reglog_complet$deviance / reglog_complet$null.deviance)
+pseudoR2
+
+reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
+anova(reglog_null, reglog_complet, test = "Chisq")
+```
+
+Le pseudo-R² indique une amélioration limitée de la log-vraisemblance par rapport au modèle avec constante seule.
+
+Le test ne met pas en évidence d’amélioration significative de l’ajustement apportée par les termes supplémentaires du modèle complet. Nous retenons le modèle réduit pour sa parcimonie.
+
+```{r}
+modelbest <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
+
+formula(modelbest)
+summary(modelbest)
+AIC(modelbest)
+```
+
+```{r}
+anova(modelbest, reglog_complet, test = "Chisq")
+```
+
+Le critère AIC nous permet et d'enlever quelques variables :
+
+- BMI
+
+- Diastolic_BP
+=======
+resultats <- as.data.frame(coef(summary(reglog_complet)))
+resultats[, 4] <- format.pval(resultats[, 4], digits = 3, eps = 0.001)
+
+knitr::kable(resultats,
+             col.names = c("Estimation", "Erreur standard", "Z", "P-valeur"),
+             digits = 4)
+```
+
+```{r}
+#| include: false
+#| label: tbl-test-global
+#| tbl-cap: "Comparaison du modèle nul et du modèle complet"
+
+reglog_null <- glm(Heart_Disease_Risk ~ 1, data = dataset, family = binomial)
+test_global <- anova(reglog_null, reglog_complet, test = "Chisq")
+
+rownames(test_global) <- c("Modèle nul", "Modèle complet")
+
+test_global[, 5] <- format.pval(test_global[, 5], digits = 3, eps = 0.001)
+
+knitr::kable(test_global,
+             col.names = c("DDL résiduels", "Déviance résiduelle",
+                           "DDL", "Écart de déviance", "P-valeur"),
+             digits = 2)
+```
+
+Le modèle complet améliore l’ajustement par rapport au modèle avec constante seule (écart de déviance de 511,69 pour 17 degrés de liberté, $p < 0{,}001$). Nous appliquons ensuite une sélection descendante selon les critères AIC et BIC.
+
+```{r}
+#| label: tbl-criteres
+#| tbl-cap: "Comparaison des critères AIC et BIC"
+
+modele_AIC <- step(reglog_complet, direction = "backward",
+                   k = 2, trace = FALSE)
+
+modele_BIC <- step(reglog_complet, direction = "backward",
+                   k = log(nobs(reglog_complet)), trace = FALSE)
+
+comparaison <- AIC(reglog_complet, modele_AIC, modele_BIC)
+
+comparaison$BIC <- BIC(reglog_complet, modele_AIC, modele_BIC)$BIC
+
+rownames(comparaison) <- c("Modèle complet", "Modèle AIC", "Modèle BIC")
+
+knitr::kable(comparaison,
+             col.names = c("Nombre de paramètres", "AIC", "BIC"),
+             digits = 3)
+```
+
+```{r}
+#| include: false
+#| label: tbl-tests-modeles
+#| tbl-cap: "Comparaison des modèles réduits au modèle complet"
+
+test_AIC <- anova(modele_AIC, reglog_complet, test = "Chisq")
+test_BIC <- anova(modele_BIC, reglog_complet, test = "Chisq")
+
+tests <- rbind(test_AIC[2, 3:5], test_BIC[2, 3:5])
+
+rownames(tests) <- c("Modèle AIC", "Modèle BIC")
+
+knitr::kable(tests,
+             col.names = c("Degrés de liberté", "Écart de déviance", "P-valeur"),
+             digits = 4)
+```
+
+L’AIC conserve dix variables et le BIC sept. Le BIC écarte en plus le sexe, la taille et le cholestérol total. Les tests du rapport de vraisemblance ne mettent pas en évidence de gain significatif du modèle complet par rapport aux modèles AIC ($p = 0{,}8914$) et BIC ($p = 0{,}2077$). Nous retenons le modèle BIC pour sa parcimonie.
+
+## Interprétation du modèle retenu
+
+```{r}
+OR <- exp(coef(modele_BIC))
+IC <- exp(confint.default(modele_BIC))
+
+tableau_OR <- cbind(OR, IC)
+
+knitr::kable(
+  tableau_OR[-1, ],
+  digits = 3,
+  col.names = c("Odds ratio", "IC 2.5 %", "IC 97.5 %"),
+  caption = "Odds ratios du modèle sélectionné par BIC"
+)
+```
+
+Toutes choses égales par ailleurs, la cote de haut risque est multipliée par 4,33 en présence d’antécédents familiaux et par 3,58 pour le statut tabagique 1 par rapport au statut 0. Ces associations vont dans le sens des observations faites sur l’axe 8 de l’ACM.
+
+Par rapport au niveau d’activité physique 0, les niveaux 1, 2 et 3 sont associés à des cotes inférieures de 44 %, 63 % et 73 %. Une hausse de 10 unités de pression systolique est associée à une cote multipliée par 1,43.
+
+Les intervalles de confiance à 95 % ne tiennent pas compte de la sélection des variables sur les mêmes données.
+
+\clearpage
+
+## Régression logistique LASSO
+
+Nous ajustons un LASSO sur les variables explicatives standardisées et choisissons la pénalisation par validation croisée à dix plis.
+>>>>>>> 36d2743e5e0857b93815a4dd576282b074e28fe2
+
+- Cholesterol_HDL
+
+- Alcohol_ConsumptionModerate
+
+- Alcohol_ConsumptionNone
+
+<<<<<<< HEAD
+On réalise ensuite un test de sous-modèle pour confirmer le modèle donner par AIC. On ne rejette pas l'hypothèse H0 donc on peut simplifier le modèle en un modèle additif.
+=======
+fitlasso <- glmnet(
+  x = tildeX,
+  y = Y,
+  alpha = 1,
+  lambda = lambda_seq,
+  family = "binomial",
+  intercept = TRUE,
+  standardize = FALSE
+)
+```
+
+```{r}
+df <- data.frame(
+  lambda = rep(fitlasso$lambda, ncol(tildeX)),
+  theta = as.vector(t(as.matrix(fitlasso$beta))),
+  variable = rep(
+    colnames(tildeX),
+    each = length(fitlasso$lambda)
+  )
+)
+```
+
+```{r}
+g3 <- ggplot(df, aes(x = lambda, y = theta, col = variable)) +
+  geom_line(linewidth = 0.7) +
+  scale_x_log10() +
+  coord_cartesian(xlim = c(0.0001, 0.3)) +
+  labs(title = "Chemins de régularisation du LASSO",
+       x = expression(lambda),
+       y = "Coefficient",
+       color = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        legend.key.height = grid::unit(0.32, "cm"),
+        legend.text = element_text(size = 7)) +
+  guides(color = guide_legend(ncol = 3))
+```
+
+```{r}
+#| fig-height: 2.35
+#| fig-align: center
+
+set.seed(123)
+
+lasso_cv <- cv.glmnet(
+  x = tildeX,
+  y = Y,
+  alpha = 1,
+  lambda = lambda_seq,
+  family = "binomial",
+  intercept = TRUE,
+  standardize = FALSE,
+  nfolds = 10,
+  type.measure = "deviance"
+)
+
+best_lambda <- lasso_cv$lambda.min
+lambda1se <- lasso_cv$lambda.1se
+
+df2 <- data.frame(lambda = lasso_cv$lambda,
+                  deviance = lasso_cv$cvm,
+                  cvup = lasso_cv$cvup,
+                  cvlo = lasso_cv$cvlo)
+
+ggplot(df2, aes(x = lambda)) +
+  geom_line(aes(y = deviance), linewidth = 0.8) +
+  geom_line(aes(y = cvup), color = "steelblue", linetype = "dotted") +
+  geom_line(aes(y = cvlo), color = "steelblue", linetype = "dotted") +
+  geom_vline(xintercept = best_lambda, color = "red", linetype = "dashed") +
+  geom_vline(xintercept = lambda1se, color = "blue", linetype = "dashed") +
+  scale_x_log10() +
+  coord_cartesian(xlim = c(0.0001, 0.1)) +
+  labs(title = "Déviance moyenne en validation croisée",
+       x = expression(lambda),
+       y = "Déviance moyenne") +
+  theme_minimal()
+```
+
+La déviance moyenne est minimale pour $\lambda_{\min} = 0{,}00110$ (rouge). Nous retenons $\lambda_{1\mathrm{se}} = 0{,}02089$ (bleu), la plus forte pénalisation pour laquelle la déviance moyenne reste à moins d’une erreur standard du minimum.
+
+```{r}
+#| fig-height: 3.4
+#| fig-align: center
+
+g3 +
+  geom_vline(xintercept = best_lambda,
+             linetype = "dashed", color = "red") +
+  geom_vline(xintercept = lambda1se,
+             linetype = "dashed", color = "blue")
+```
+
+## Comparaison des méthodes
+
+```{r}
+#| include: false
+#| label: tbl-lasso
+#| tbl-cap: "Coefficients non nuls de la régression LASSO"
+
+coefficients_lasso <- as.matrix(coef(lasso_cv, s = "lambda.1se"))
+
+coefficients_lasso <- coefficients_lasso[coefficients_lasso != 0,
+                                         , drop = FALSE]
+
+knitr::kable(coefficients_lasso,
+             col.names = "Coefficient",
+             digits = 4)
+```
+
+L’AIC, le BIC et le LASSO retiennent l’âge, la pression systolique, le LDL, le statut tabagique, les antécédents familiaux et les niveaux 2 et 3 d’activité physique.
+
+Le LASSO retient l’IMC à la place du poids. Ces deux variables sont fortement corrélées. Il écarte aussi le niveau 1 d’activité physique, alors que l’AIC et le BIC sélectionnent la variable dans son ensemble.
+
+\newpage
+
+# Conclusion
+
+À rédiger après les autres parties.
+>>>>>>> 36d2743e5e0857b93815a4dd576282b074e28fe2

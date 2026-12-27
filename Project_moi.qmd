@@ -1,0 +1,362 @@
+---
+title: "Project"
+format: html
+---
+
+---
+format:
+  pdf:
+    number-sections: true
+    colorlinks: true
+    toc: false
+    geometry:
+      - margin=25mm
+
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+\begin{titlepage}
+    \centering
+    \thispagestyle{empty}
+
+    \vspace*{4cm}
+
+    {\fontsize{24}{30}\selectfont \bfseries \textsc{Projet EMS} \par}
+    
+    \vspace{0.5cm}
+  
+
+    \vspace{4cm}
+
+    \large \textbf{Réalisé par :} \\
+    \vspace{0.4cm}
+    \large Mohamed \textsc{AHIDAR} \\
+    \large Dorian \textsc{AILLAS} \\
+    \large Nordine \textsc{BEN-OMAR} \\
+    \large Mohamed \textsc{CHEMLALI}
+    
+    \vspace{1cm}
+    \small 05 Février 2027
+
+    \vfill
+
+    {\scshape\Large INSA TOULOUSE \par}
+    \vspace{0.2cm}
+    {\scshape\large 3\textsuperscript{ème} Année 4-ModIA \par}
+
+    \vspace{1cm}
+\end{titlepage}
+\pagenumbering{gobble}
+\hypersetup{linkcolor=black}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+\hypersetup{linkcolor=blue}
+
+```{r}
+#| echo: false
+library(ggplot2)
+library(gridExtra)
+library(reshape2)
+library(FactoMineR)
+library(factoextra)
+library(corrplot)
+library(reticulate)
+```
+
+```{r}
+dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
+ind_var_quali <- c(2, 12, 13, 14, 15)
+dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
+dataset_quanti <- dataset[, sapply(dataset, is.numeric), drop = FALSE]
+dataset_quali <- dataset[, sapply(dataset, is.factor), drop = FALSE]
+
+n_ind <- nrow(dataset)
+n_quanti <- ncol(dataset_quanti)
+n_quali <- ncol(dataset_quali)
+
+n_manquants <- sum(is.na(dataset))
+n_ind_incomplets <- sum(rowSums(is.na(dataset)) > 0)
+
+bilan_manquants <- data.frame(
+  Variable = names(dataset),
+  Manquants = colSums(is.na(dataset))
+)
+
+n_ind
+n_quanti
+n_quali
+n_manquants
+bilan_manquants
+```
+
+\vspace{1cm}
+
+{{< pagebreak >}}
+
+# Introduction
+
+Laisser vide pour l'instant. On l'écrira quand l'ordre de la présentation sera déterminé
+
+\clearpage
+
+# Analyse statistique du jeu de données
+
+## Exploration du jeu de données
+
+Le jeu de données comprend 2099 individus et 15 variables, dont 9 quantitatives et 6 qualitatives. La variable Smoking_Status, bien que codée numériquement, est traitée comme une variable qualitative. Le jeu de données ne contient valeurs manquantes.
+
+```{r}
+#| label: tbl-stats
+#| tbl-cap: "Statistiques descriptives des variables quantitatives"
+#| tbl-cap-location: top
+
+tableau_stats <- data.frame(
+  Variable = names(dataset_quanti),
+  Min = sapply(dataset_quanti, min, na.rm = TRUE),
+  Q1 = sapply(dataset_quanti, quantile, probs = 0.25, na.rm = TRUE),
+  Mediane = sapply(dataset_quanti, median, na.rm = TRUE),
+  Moyenne = sapply(dataset_quanti, mean, na.rm = TRUE),
+  Q3 = sapply(dataset_quanti, quantile, probs = 0.75, na.rm = TRUE),
+  Max = sapply(dataset_quanti, max, na.rm = TRUE),
+  Ecart_type = sapply(dataset_quanti, sd, na.rm = TRUE)
+)
+
+knitr::kable(tableau_stats, digits = 2, row.names = FALSE)
+```
+
+```{r}
+boxplot(dataset_quanti, main="Distribution des varibles", col="lightblue")
+```
+
+Les variables quantitatives présentent des unités et des dispersions différentes. Les boxplots permettent d’examiner séparément leur distribution, leur dispersion et la présence éventuelle d'outliers. Pour l’ACP, nous retenons une analyse centrée réduite, afin que les différences d’unités et de variance ne déterminent pas à elles seules la construction des axes.
+
+```{r}
+corrplot(cor(dataset_quanti),method="ellipse")
+```
+
+L’association linéaire la plus marquée concerne BMI et Weight_kg. Cette association est positive : les valeurs élevées de la première variable tendent à être associées à des valeurs élevées de la seconde. On peut tirer la même conclusion pour les variable Systolic_BP et Diastolic_BP ainsi que pour les variables Cholesterol_LDL et Cholesterol_Total.
+
+Une corrélation proche de zéro indique une faible association linéaire, mais n’exclut pas une relation d’une autre forme.
+
+\vspace{0.5cm}
+
+```{r}
+#| label: tbl-stats
+#| tbl-cap: "Statistiques descriptives des variables qualitatives"
+#| tbl-cap-location: top
+
+tableaux_quali <- lapply(names(dataset_quali), function(nom) {
+  x <- dataset_quali[[nom]]
+  effectifs <- table(x)
+  n_valides <- sum(!is.na(x))
+  
+  data.frame(
+    Variable = nom,
+    Modalite = c(names(effectifs), "Manquant"),
+    Effectif = c(as.integer(effectifs), sum(is.na(x))),
+    Pourcentage = c(
+      if (n_valides > 0) {
+        round(100 * as.numeric(effectifs) / n_valides, 1)
+      } else {
+        rep(NA_real_, length(effectifs))
+      },
+      NA_real_
+    )
+  )
+})
+
+tableau_quali <- do.call(rbind, tableaux_quali)
+
+knitr::kable(
+  tableau_quali,
+  col.names = c("Variable", "Modalité", "Effectif", "% parmi les renseignés"),
+  row.names = FALSE,
+  caption = "Répartition des variables qualitatives"
+)
+```
+
+```{r}
+for (nom in names(dataset_quali)) {
+  p <- ggplot(dataset_quali, aes(x = .data[[nom]])) +
+    geom_bar(fill = "#4472C4", width = 0.7) +
+    labs(
+      title = paste("Répartition de", nom),
+      x = NULL,
+      y = "Effectif"
+    ) +
+    theme_minimal()
+  
+  print(p)
+}
+```
+
+\vspace{0.5cm}
+
+Les individus sans antécédents familiaux sont majoritaires : ils représentent environ 83,2 % des observations renseignées, contre 16,8 % pour les individus présentant des antécédents.
+
+La répartition de la variable cible Heart_Disease_Risk est équilibré. Cet équilibre sera important lors de l’évaluation du modèle de régression logistique.
+
+```{r}
+ggplot(dataset_quanti, aes(x=Age)) + geom_histogram()
+moyenne_age = mean(dataset$Age, na.rm = TRUE)
+```
+
+Nous allons étudier plus tard dans le projet le risque de maladie cardio-vasculaires. Une étude séparée de la variable âge nous parraît donc intéressante étant donné son impact connue sur le risque de ce type de maladie. On remarque alors que l'âge est plutôt élevé dans le jeu de donnée, l'âge moyen est d'environ 55 ans.
+
+```{r}
+ggplot(dataset, aes(x = Heart_Disease_Risk, y = Age)) +
+  geom_boxplot(fill = "#4472C4", na.rm = TRUE) +
+  labs(
+    title = "Distribution de l’âge selon le niveau de risque cardiaque",
+    x = "Niveau de risque",
+    y = "Âge (années)"
+  ) +
+  theme_minimal()
+
+stats_age <- do.call(
+  rbind,
+  lapply(split(dataset$Age, dataset$Heart_Disease_Risk), function(x) {
+    c(
+      Effectif = sum(!is.na(x)),
+      Moyenne = mean(x, na.rm = TRUE),
+      Mediane = median(x, na.rm = TRUE),
+      Ecart_type = sd(x, na.rm = TRUE)
+    )
+  })
+)
+
+knitr::kable(
+  stats_age,
+  digits = 2,
+  caption = "Statistiques de l’âge selon le niveau de risque cardiaque"
+)
+```
+
+Les individus classés à haut risque présentent des âges moyens et médians plus élevés que ceux du groupe à faible risque. Cette observation suggère une association entre l’âge et le niveau de risque dans notre échantillon. Elle sera approfondie dans l’étude de la variable cible.
+
+## Analyse Factorielle
+
+### Variables quantitatives - quantitatives
+
+```{r}
+#| echo: false
+
+respca = PCA(dataset_quanti, ncp = 10, scale.unit = TRUE, graph = F)
+
+fviz_pca_var(respca, repel = T) + theme_minimal()
+```
+
+```{r}
+fviz_pca_ind(respca, geom = "point", habillage = dataset$Gender) + theme_minimal()
+```
+
+```{r}
+#| echo: false
+fviz_eig(respca, addlabels = T)
+```
+
+```{r}
+fviz_contrib(respca, choice = "var", axes = 1)
+fviz_contrib(respca, choice = "var", axes = 2)
+```
+
+L’éboulis des valeurs propres montre que les deux premiers axes restituent environ 56 % de l’inertie totale. Retenir les quatre premiers axes permettrait de dépasser 80 % et ainsi de conserver une plus grande part de l’information. Par ailleurs, la matrice de corrélation étudiée précédemment révèle des corrélations globalement faibles entre les variables quantitatives. L’ACP semble donc offrir des possibilités limitées de synthèse en un petit nombre d’axes.
+
+Toutefois, le premier plan factoriel permet de dégager une interprétation intéressante. La variable Wheight_kg est fortement corrélée négativement au deuxième axe, auquel elle contribue à hauteur de 35 %. En revanche, les flèches de la plupart des autres variables sont courtes, ce qui indique une faible qualité de représentation sur ce plan et invite à rester prudent dans leur interprétation.
+
+La projection des individus, colorés selon la variable qualitative Gender, fait apparaître une séparation entre les hommes et les femmes selon le deuxième axe : les hommes se situent plutôt du côté des coordonnées négatives, tandis que les femmes se situent plutôt du côté des coordonnées positives. Compte tenu de l’orientation de la variable Wheight_kg, cette répartition suggère que, dans notre échantillon, les hommes tendent à avoir un poids plus élevé que les femmes. Cette observation peut être complétée par une comparaison des poids moyens ou par des boîtes à moustaches selon le genre.
+
+### Variables qualitatives - qualitatives
+
+```{r}
+res.mca <- MCA(dataset_quali, quali.sup = 6, graph = FALSE)
+ 
+res.mca$eig
+fviz_screeplot(res.mca, addlabels = TRUE)
+```
+
+```{r}
+fviz_contrib(res.mca, choice = "var", axes = 1)
+fviz_contrib(res.mca, choice = "var", axes = 2)
+```
+
+```{r}
+fviz_mca_ind(res.mca, geom = "point", habillage = "Alcohol_Consumption")
+fviz_mca_var(res.mca, repel = T)
+```
+
+Les deux premiers axes de l’ACM représentent 27,6 % de l’inertie totale (14,1 % et 13,5 %). Les valeurs propres diminuent progressivement, sans rupture nette : l’information est donc répartie sur plusieurs dimensions. Le premier plan factoriel donne une représentation partielle des associations entre modalités, mais permet quand même de dégager certaines tendances :
+
+- Le premier axe ne permet pas de tirer de conclusions intéressantes.
+
+- Le deuxième axe oppose notamment les modalités Physical_Activity_Level_3 et consomation d'alcool Heavy.
+
+- La projection des individus, avec un habillage selon la consommation d’alcool, confirme cette organisation : les individus de la catégorie Heavy se situent majoritairement dans la partie supérieure du plan, tandis que ceux de la catégorie Moderate se trouvent plutôt dans la partie inférieure. Les groupes présentent toutefois un recouvrement.
+
+Enfin, les modalités supplémentaires High_Risk et Low_Risk sont proches de l’origine : le premier plan ne met donc pas en évidence de distinction marquée selon le risque de maladie cardiaque. Leur éloignement de Heavy ne suffit pas à conclure à une opposition ou à une association protectrice.
+
+# Test d'hypothèses
+
+Pas encore commencer cette partie la, à voir après la période entreprise de décembre.
+
+# Clustering des individus
+
+A rédiger
+
+# Étude de la variable Cholesterol_LDL
+
+En cours, par Chemlali et Nordine
+
+# Étude de la variable Heart_Disease_Risk
+
+La variable Heart_Disease_Risk est une variable qualitative binaire (Low_Risk ou High_Risk). Cela va naturellement orienter le choix du modèle vers un modèle de régression logistique.
+
+```{r}
+
+dataset$Heart_Disease_Risk <- factor(dataset$Heart_Disease_Risk,levels = c("Low Risk", "High Risk"))
+reglog_complet = glm(Heart_Disease_Risk ~ ., data = dataset, family = binomial)
+summary(reglog_complet)
+```
+
+```{r}
+pseudoR2 = 1 - (reglog_complet$deviance / reglog_complet$null.deviance)
+pseudoR2
+
+reglog_null = glm(Heart_Disease_Risk~1, data = dataset, family = binomial)
+anova(reglog_null, reglog_complet, test = "Chisq")
+```
+
+Le pseudo-R² indique une amélioration limitée de la log-vraisemblance par rapport au modèle avec constante seule.
+
+Le test ne met pas en évidence d’amélioration significative de l’ajustement apportée par les termes supplémentaires du modèle complet. Nous retenons le modèle réduit pour sa parcimonie.
+
+```{r}
+modelbest <- step(reglog_complet, direction = "backward", k = 2, trace = FALSE)
+
+formula(modelbest)
+summary(modelbest)
+AIC(modelbest)
+```
+
+```{r}
+anova(modelbest, reglog_complet, test = "Chisq")
+```
+
+Le critère AIC nous permet et d'enlever quelques variables :
+
+- BMI
+
+- Diastolic_BP
+
+- Cholesterol_HDL
+
+- Alcohol_ConsumptionModerate
+
+- Alcohol_ConsumptionNone
+
+On réalise ensuite un test de sous-modèle pour confirmer le modèle donner par AIC. On ne rejette pas l'hypothèse H0 donc on peut simplifier le modèle en un modèle additif.

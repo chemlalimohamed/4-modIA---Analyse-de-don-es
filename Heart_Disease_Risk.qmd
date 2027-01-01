@@ -1,0 +1,464 @@
+---
+lang: fr
+format:
+  pdf:
+    papersize: a4
+    fontsize: 10pt
+    number-sections: true
+    toc: false
+    colorlinks: true
+    geometry: margin=21mm
+    include-in-header:
+      text: |
+        \usepackage{fancyhdr}
+        \usepackage{xcolor}
+        \definecolor{bleuems}{HTML}{20556A}
+        \pagestyle{fancy}
+        \fancyhf{}
+        \setlength{\headheight}{15pt}
+        \fancyhead[L]{\small\sffamily\color{bleuems}4 ModIA ~ / ~ EMS}
+        \fancyhead[R]{\small\sffamily Régression logistique}
+        \fancyfoot[L]{\footnotesize\sffamily Étude de Heart\_Disease\_Risk}
+        \fancyfoot[R]{\small\thepage}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+library(ggplot2)
+library(glmnet)
+options(knitr.kable.NA = "")
+dataset <- read.table("Data_Projet_4modIA_2627.txt", header = TRUE)
+dataset$Smoking_Status <- as.factor(dataset$Smoking_Status)
+ind_var_quali <- c(2, 12, 13, 14, 15)
+dataset[ind_var_quali] <- lapply(dataset[ind_var_quali], as.factor)
+```
+
+# Étude de la variable `Heart_Disease_Risk`
+
+Nous cherchons à déterminer, parmi les 14 variables explicatives, celles qui sont associées à un risque cardiaque élevé. Les données étant synthétiques, nous nous intéressons ici à la probabilité d’appartenir à la catégorie *High Risk* du jeu de données. Nous ne disposons pas d’un suivi des individus permettant de savoir lesquels ont effectivement eu un accident cardiaque.
+
+## Répartition de la variable réponse
+
+```{r}
+#| label: tbl-risque
+#| tbl-cap: "Répartition des individus suivant le statut tabagique et les antécédents familiaux"
+dataset$Heart_Disease_Risk <- factor(dataset$Heart_Disease_Risk,
+                                     levels = c("Low Risk", "High Risk"))
+tab <- rbind(table(dataset$Smoking_Status, dataset$Heart_Disease_Risk),
+             table(dataset$Family_History, dataset$Heart_Disease_Risk))
+rownames(tab) <- c("Statut 0", "Statut 1", "Sans antécédents", "Avec antécédents")
+knitr::kable(cbind(tab, "Haut risque (%)" = 100 * tab[, 2] / rowSums(tab)), digits = 1)
+```
+
+Parmi les 2 099 individus, 1 205 sont classés à haut risque, soit 57,4 % de l’échantillon. Cette proportion varie sensiblement suivant les caractéristiques des individus (@tbl-risque). Elle passe notamment de 53,3 % en l’absence d’antécédents familiaux à 77,8 % en présence d’antécédents. De même, elle est de 49,0 % pour le statut tabagique 0 contre 70,6 % pour le statut 1.
+
+Ces deux comparaisons portent à chaque fois sur l’ensemble de l’échantillon. Or les individus que l’on compare n’ont pas nécessairement le même âge, le même niveau d’activité physique ou encore la même pression artérielle. On peut alors se demander si les différences observées persistent lorsque l’on tient compte simultanément de ces variables.
+
+## Choix du modèle
+
+Nous réalisons une régression logistique. Pour tout individu $i$, nous posons $Y_i=1$ s’il appartient à la catégorie *High Risk* et $Y_i=0$ sinon. La catégorie de référence est donc *Low Risk*.
+
+Conditionnellement aux variables explicatives, nous supposons les observations indépendantes et posons
+
+$$
+Y_i\mid X_i=x_i\sim\mathcal B(\pi_i),\qquad
+\pi_i=\mathbb P(Y_i=1\mid X_i=x_i).
+$$
+
+En notant $x_i$ le vecteur des variables explicatives après codage des modalités, nous avons
+
+$$
+\log\left(\frac{\pi_i}{1-\pi_i}\right)
+=\beta_0+\sum_{j=1}^{17}\beta_j x_{ij}=\eta_i,
+\qquad \pi_i=\frac{\exp(\eta_i)}{1+\exp(\eta_i)}.
+$$
+
+Les neuf variables quantitatives interviennent linéairement dans le prédicteur. Nous ne considérons pas d’interaction. Le niveau d’activité physique est traité comme une variable qualitative afin de ne pas imposer une même variation du log des odds lorsqu’on passe d’un niveau au suivant.
+
+\clearpage
+
+# Régression logistique complète
+
+Nous considérons dans un premier temps l’ensemble des variables explicatives. Les cinq variables qualitatives comportent respectivement deux, deux, trois, quatre et deux modalités. Une modalité par variable étant prise comme référence, nous avons donc $9+1+1+2+3+1=17$ coefficients à estimer auxquels s’ajoute la constante.
+
+Nous estimons les paramètres par maximum de vraisemblance. À partir de la loi de Bernoulli, la log-vraisemblance s’écrit
+
+$$
+\ell(\beta)=\sum_{i=1}^{2099}\left[y_i\log(\pi_i)+(1-y_i)\log(1-\pi_i)\right].
+$$
+
+```{r}
+#| label: tbl-reglog
+#| tbl-cap: "Résultats de la régression logistique complète"
+
+reglog_complet <- glm(Heart_Disease_Risk ~ ., data = dataset,family = binomial)
+
+resultats <- as.data.frame(coef(summary(reglog_complet)))
+resultats[, 4] <- format.pval(resultats[, 4], digits = 3, eps = 0.001)
+
+knitr::kable(resultats,
+             col.names = c("Estimation", "Erreur std.", "Z", "P-valeur"),
+             digits = 4)
+```
+
+Les coefficients du statut tabagique et des antécédents familiaux sont positifs (@tbl-reglog), ce qui va dans le sens des observations précédentes. Les trois coefficients associés à l’activité physique sont quant à eux négatifs par rapport au niveau 0.
+
+L’interprétation du coefficient du poids est plus délicate. L’IMC étant calculé à partir du poids et de la taille, il est difficile de faire varier le poids à taille et IMC fixés. On retrouve cette difficulté dans l’estimation du coefficient du poids, dont l’erreur standard (0,0377) est supérieure à l’estimation en valeur absolue (0,0141).
+
+## Test de significativité globale
+
+Nous comparons le modèle complet au modèle avec constante seule. Nous testons $H_0 : \beta_1=\ldots=\beta_{17}=0$ contre $H_1$ selon laquelle au moins un de ces coefficients est non nul.
+
+```{r}
+#| include: false
+reglog_null <- glm(Heart_Disease_Risk ~ 1, data = dataset, family = binomial)
+test_global <- anova(reglog_null, reglog_complet, test = "Chisq")
+
+```
+
+Sous $H_0$, l’écart de déviance suit asymptotiquement une loi du $\chi^2$ à 17 degrés de liberté. La déviance passe de 2 863,58 pour le modèle nul à 2 351,90 pour le modèle complet, soit un écart de 511,69 avant arrondi des deux déviances. La p-valeur étant inférieure à 0,001, nous rejetons $H_0$ au seuil de 5 %. Il reste à déterminer quelles variables conserver.
+
+\clearpage
+
+# Sélection des variables
+
+Nous appliquons une procédure descendante à partir du modèle complet. À chaque étape, nous comparons le modèle courant à ceux obtenus en retirant successivement chacune des variables encore présentes. Nous supprimons la variable qui permet de diminuer le plus le critère et nous nous arrêtons lorsqu’aucune suppression ne permet de le diminuer.
+
+Pour un modèle $M$ comportant $k$ paramètres, constante comprise, nous utilisons les critères
+
+$$
+\mathrm{AIC}(M)=-2\ell(\widehat\beta_M)+2k,\qquad
+\mathrm{BIC}(M)=-2\ell(\widehat\beta_M)+k\log(n).
+$$
+
+Ici, $\log(2\,099)\simeq 7{,}65$. Le BIC pénalise donc davantage l’ajout d’un paramètre que l’AIC. Retirer une variable qualitative à quatre modalités revient par exemple à supprimer trois paramètres dans les deux procédures.
+
+```{r}
+#| label: tbl-criteres
+#| tbl-cap: "Comparaison des critères AIC et BIC"
+
+modele_AIC <- step(reglog_complet, direction = "backward",
+                   k = 2, trace = FALSE)
+
+modele_BIC <- step(reglog_complet, direction = "backward",
+                   k = log(nobs(reglog_complet)), trace = FALSE)
+
+comparaison <- AIC(reglog_complet, modele_AIC, modele_BIC)
+
+comparaison$BIC <- BIC(reglog_complet, modele_AIC, modele_BIC)$BIC
+
+rownames(comparaison) <- c("Modèle complet", "Modèle AIC", "Modèle BIC")
+
+knitr::kable(comparaison,
+             col.names = c("Nombre de paramètres", "AIC", "BIC"),
+             digits = 3)
+```
+
+L’AIC conserve dix variables et le BIC sept (@tbl-criteres). Les deux procédures écartent l’IMC, la pression diastolique, le HDL et la consommation d’alcool. Le BIC écarte en plus le sexe, la taille et le cholestérol total.
+
+## Comparaison des modèles emboîtés
+
+Pour chacun des modèles réduits, nous testons la nullité simultanée des coefficients retirés du modèle complet.
+
+```{r}
+#| label: tbl-tests-modeles
+#| tbl-cap: "Comparaison des modèles réduits au modèle complet"
+
+test_AIC <- anova(modele_AIC, reglog_complet, test = "Chisq")
+test_BIC <- anova(modele_BIC, reglog_complet, test = "Chisq")
+
+tests <- rbind(test_AIC[2, 3:5], test_BIC[2, 3:5])
+test_reduits <- anova(modele_BIC, modele_AIC, test = "Chisq")
+
+rownames(tests) <- c("Modèle AIC", "Modèle BIC")
+
+knitr::kable(tests,
+             col.names = c("DDL", "Écart de dév.", "P-valeur"),
+             digits = 4)
+```
+
+Au seuil de 5 %, nous ne mettons pas en évidence de gain significatif du modèle complet par rapport à chacun des deux modèles réduits (@tbl-tests-modeles). Cela ne permet toutefois pas de conclure que les deux modèles réduits sont équivalents.
+
+Si l’on compare directement le modèle BIC au modèle AIC, l’écart de déviance vaut 9,22 pour trois degrés de liberté ($p=0{,}0266$). Les trois variables supplémentaires améliorent donc conjointement l’ajustement au seuil de 5 % pour cette comparaison. On retrouve la différence entre les deux critères. Le gain de 9,22 dépasse la pénalité de l’AIC ($3\times2=6$), mais reste inférieur à celle du BIC ($3\log(n)\simeq22{,}95$).
+
+Nous retenons le modèle BIC pour sa parcimonie. Ce choix privilégie une interprétation sur sept variables. Les modèles ayant été sélectionnés à partir des mêmes données, les p-valeurs de ces comparaisons sont à interpréter avec précaution.
+
+\clearpage
+
+# Interprétation du modèle retenu
+
+Nous conservons l’âge, le poids, la pression systolique, le cholestérol LDL, le statut tabagique, le niveau d’activité physique et les antécédents familiaux. Le niveau d’activité physique intervient à travers trois indicatrices. Nous retrouvons donc les dix paramètres du modèle BIC en comptant la constante.
+
+Toutes choses égales par ailleurs, lorsque la variable quantitative $X_j$ augmente de $h$ unités, les odds d’appartenir au groupe à haut risque sont multipliées par $\exp(h\widehat\beta_j)$. Pour une variable qualitative, nous comparons chaque modalité à la modalité de référence.
+
+```{r}
+#| label: tbl-odds-ratios
+#| tbl-cap: "Odds ratios du modèle sélectionné par BIC"
+
+OR <- exp(coef(modele_BIC))
+IC <- exp(confint.default(modele_BIC))
+
+tableau_OR <- cbind(OR, IC)
+
+knitr::kable(
+  tableau_OR[-1, ],
+  digits = 3,
+  col.names = c("Odds ratio", "IC 2.5 %", "IC 97.5 %")
+)
+```
+
+## Statut tabagique et antécédents familiaux
+
+D’après les odds ratios du modèle retenu (@tbl-odds-ratios), toutes choses égales par ailleurs, les odds d’appartenir au groupe à haut risque sont multipliées par 4,33 en présence d’antécédents familiaux et par 3,58 pour le statut tabagique 1 par rapport au statut 0. Ces associations vont dans le sens des observations faites sur l’axe 8 de l’ACM. Le risque était projeté en variable supplémentaire dans cette analyse. La régression permet ici de quantifier séparément les deux associations en tenant compte des autres variables retenues.
+
+## Variables quantitatives
+
+Une augmentation de 1 mmHg de la pression systolique est associée à des odds multipliées par 1,037 environ. La variation obtenue pour 10 mmHg est plus facile à interpréter. En reprenant le coefficient avant arrondi, nous obtenons
+
+$$
+\exp(10\widehat\beta_{\mathrm{syst}})\simeq\exp(10\times 0{,}03587)\simeq1{,}43.
+$$
+
+Pour une différence de 10 mmHg, les odds sont donc supérieures d’environ 43 %, avec un intervalle de confiance à 95 % de $[1{,}32\,;\,1{,}55]$ pour l’odds ratio. De la même manière, elles sont supérieures de 15,4 % pour 10 ans de plus, de 11,8 % pour 10 kg de plus et de 11,1 % pour 10 mg/dL de LDL supplémentaires, toutes choses égales par ailleurs.
+
+Les intervalles de confiance sont obtenus en exponentiant les bornes des intervalles de Wald des coefficients. Ils ne tiennent pas compte de la sélection des variables sur les mêmes données.
+
+\clearpage
+
+# Activité physique et probabilités estimées
+
+## Comparaison de deux modalités
+
+Par rapport au niveau d’activité physique 0, les niveaux 1, 2 et 3 sont associés à des odds inférieures respectivement de 44 %, 63 % et 73 % (@tbl-odds-ratios). Les odds estimées diminuent donc lorsque le niveau d’activité augmente. On peut alors se demander si la différence entre les niveaux 2 et 3 est elle-même significative.
+
+Les deux coefficients étant estimés par rapport au niveau 0, nous considérons leur différence. En notant $\beta_{A_j}$ le coefficient associé au niveau $j$, nous testons $H_0 : \beta_{A_3}-\beta_{A_2}=0$ contre $H_1 : \beta_{A_3}-\beta_{A_2}\neq 0$. L’odds ratio estimé vaut
+
+$$
+\widehat{\mathrm{OR}}_{3/2}=\exp(\widehat\beta_{A_3}-\widehat\beta_{A_2})
+=\frac{\widehat{\mathrm{OR}}_{3/0}}{\widehat{\mathrm{OR}}_{2/0}}
+\simeq 0{,}735.
+$$
+
+```{r}
+#| include: false
+b <- coef(modele_BIC)
+V <- vcov(modele_BIC)
+j <- "Physical_Activity_Level3"
+k <- "Physical_Activity_Level2"
+delta <- b[j] - b[k]
+se <- sqrt(V[j,j] + V[k,k] - 2 * V[j,k])
+IC32 <- exp(delta + c(-1, 1) * qnorm(0.975) * se)
+p32 <- 2 * pnorm(-abs(delta / se))
+OR10 <- exp(10 * cbind(b, confint.default(modele_BIC))[c("Age", "Weight_kg",
+                                                      "Systolic_BP", "Cholesterol_LDL"), ])
+```
+
+Pour calculer la variance estimée de cette différence, nous additionnons les deux variances estimées et retranchons deux fois la covariance estimée des coefficients. Nous obtenons un intervalle de confiance à 95 % de $[0{,}515\,;\,1{,}049]$. Celui-ci contient 1. Au seuil de 5 %, nous ne mettons donc pas en évidence de différence entre les niveaux 2 et 3, alors que chacun se distingue du niveau 0.
+
+## Passage des odds aux probabilités
+
+Considérons des individus fictifs de 55 ans, pesant 75 kg, ayant une pression systolique de 135 mmHg, un LDL de 140 mg/dL et un niveau d’activité physique égal à 2. Nous faisons uniquement varier le statut tabagique et les antécédents familiaux.
+
+```{r}
+#| label: tbl-profils
+#| tbl-cap: "Probabilités estimées d’appartenir au groupe à haut risque"
+profils <- data.frame(Age = 55, Weight_kg = 75, Systolic_BP = 135,
+                      Cholesterol_LDL = 140, Physical_Activity_Level = factor(rep("2", 4)),
+                      Smoking_Status = factor(c(0, 0, 1, 1)),
+                      Family_History = factor(c("No", "Yes", "No", "Yes")))
+proba <- predict(modele_BIC, newdata = profils, type = "response")
+knitr::kable(data.frame(Statut = profils$Smoking_Status,
+                        Antécédents = profils$Family_History,
+                        Probabilité = 100 * proba),
+             col.names = c("Statut tabagique", "Antécédents", "Probabilité (%)"),
+             digits = 1, row.names = FALSE)
+```
+
+Pour le statut 0, la probabilité estimée passe de 31,7 % à 66,7 % en présence d’antécédents (@tbl-profils). Pour le statut 1, elle passe de 62,4 % à 87,8 %. Le modèle ne comporte pas d’interaction entre ces deux variables. L’odds ratio associé aux antécédents est donc le même dans les deux cas, alors que les écarts de probabilité sont différents.
+
+En effet, pour une probabilité initiale $p$ et un odds ratio $r$, la nouvelle probabilité vaut $rp/(1-p+rp)$. Elle dépend donc de la valeur initiale de $p$.
+
+\clearpage
+
+# Régression logistique LASSO
+
+Jusqu’à présent, nous avons simplifié le modèle complet en retirant successivement des variables. Nous reprenons l’ensemble des variables explicatives afin de voir si nous retrouvons les mêmes résultats en pénalisant directement les coefficients.
+
+**Choix de la pénalisation**
+
+Après codage des variables qualitatives, nous centrons et réduisons les 17 colonnes de la matrice des variables explicatives. Pour une valeur de $\lambda$ fixée, nous cherchons à minimiser
+
+$$
+-\frac{1}{n}\ell(\beta_0,\beta)+\lambda\sum_{j=1}^{17}|\beta_j|.
+$$
+
+La constante n’est pas pénalisée. La standardisation est importante ici puisque les variables ne sont pas exprimées dans les mêmes unités. Si l’on exprimait par exemple le poids en grammes plutôt qu’en kilogrammes, son coefficient serait divisé par 1 000 pour un même prédicteur linéaire. Sans standardisation, sa contribution à la pénalité serait elle aussi divisée par 1 000.
+
+Nous ajustons un LASSO sur les variables explicatives standardisées et choisissons la pénalisation par validation croisée à dix plis. Pour chaque valeur de $\lambda$, nous ajustons le modèle sur neuf plis et calculons la déviance sur le pli restant. Chaque pli sert une fois à la validation.
+
+```{r}
+lambda_seq <- 10^(seq(-4, 4, 0.01))
+
+Y <- as.integer(gsub("_", " ", dataset$Heart_Disease_Risk) == "High Risk")
+X <- model.matrix(~ . - Heart_Disease_Risk, data = dataset)[, -1]
+
+tildeX <- scale(X)
+
+fitlasso <- glmnet(
+  x = tildeX,
+  y = Y,
+  alpha = 1,
+  lambda = lambda_seq,
+  family = "binomial",
+  intercept = TRUE,
+  standardize = FALSE
+)
+```
+
+```{r}
+df <- data.frame(
+  lambda = rep(fitlasso$lambda, ncol(tildeX)),
+  theta = as.vector(t(as.matrix(fitlasso$beta))),
+  variable = rep(
+    colnames(tildeX),
+    each = length(fitlasso$lambda)
+  )
+)
+```
+
+```{r}
+g3 <- ggplot(df, aes(x = lambda, y = theta, col = variable)) +
+  geom_line(linewidth = 0.7) +
+  scale_x_log10() +
+  coord_cartesian(xlim = c(0.0001, 0.3)) +
+  labs(title = NULL,
+       x = expression(lambda),
+       y = "Coefficient",
+       color = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom",
+        legend.key.height = grid::unit(0.32, "cm"),
+        legend.text = element_text(size = 7)) +
+  guides(color = guide_legend(ncol = 3))
+```
+
+```{r}
+#| label: fig-lasso-cv
+#| fig-cap: "Déviance moyenne en validation croisée"
+#| fig-height: 3.05
+#| fig-align: center
+#| fig-pos: "H"
+
+set.seed(123)
+
+lasso_cv <- cv.glmnet(
+  x = tildeX,
+  y = Y,
+  alpha = 1,
+  lambda = lambda_seq,
+  family = "binomial",
+  intercept = TRUE,
+  standardize = FALSE,
+  nfolds = 10,
+  type.measure = "deviance"
+)
+
+best_lambda <- lasso_cv$lambda.min
+lambda1se <- lasso_cv$lambda.1se
+
+df2 <- data.frame(lambda = lasso_cv$lambda,
+                  deviance = lasso_cv$cvm,
+                  cvup = lasso_cv$cvup,
+                  cvlo = lasso_cv$cvlo)
+
+ggplot(df2, aes(x = lambda)) +
+  geom_line(aes(y = deviance), linewidth = 0.8) +
+  geom_line(aes(y = cvup), color = "steelblue", linetype = "dotted") +
+  geom_line(aes(y = cvlo), color = "steelblue", linetype = "dotted") +
+  geom_vline(xintercept = best_lambda, color = "red", linetype = "dashed") +
+  geom_vline(xintercept = lambda1se, color = "blue", linetype = "dashed") +
+  scale_x_log10() +
+  coord_cartesian(xlim = c(0.0001, 0.1)) +
+  labs(title = NULL,
+       x = expression(lambda),
+       y = "Déviance moyenne") +
+  theme_minimal()
+```
+
+La déviance moyenne est minimale pour $\lambda_{\min} = `r formatC(best_lambda, format = "f", digits = 5, decimal.mark = ",")`$ (rouge, @fig-lasso-cv). Nous retenons $\lambda_{1\mathrm{se}} = `r formatC(lambda1se, format = "f", digits = 5, decimal.mark = ",")`$ (bleu), la plus forte pénalisation pour laquelle la déviance moyenne reste à moins d’une erreur standard du minimum. Ces deux valeurs sont également indiquées sur les chemins de régularisation (@fig-lasso-chemins).
+
+Les courbes en pointillés correspondent à la déviance moyenne à laquelle on ajoute ou retranche une erreur standard. Pour le choix de $\lambda_{1\mathrm{se}}$, nous fixons le seuil à partir de l’erreur standard estimée au minimum. La courbe étant relativement plate au voisinage de celui-ci, nous pouvons augmenter la pénalisation tout en restant sous ce seuil.
+
+\clearpage
+
+# Chemins de régularisation
+
+Nous représentons l’évolution de chacun des coefficients en fonction de $\lambda$ sur une échelle logarithmique (@fig-lasso-chemins). Les coefficients sont ceux obtenus après standardisation des variables explicatives.
+
+```{r}
+#| label: fig-lasso-chemins
+#| fig-cap: "Chemins de régularisation du LASSO"
+#| fig-height: 3.55
+#| fig-align: center
+#| fig-pos: "H"
+
+g3 +
+  geom_vline(xintercept = best_lambda,
+             linetype = "dashed", color = "red") +
+  geom_vline(xintercept = lambda1se,
+             linetype = "dashed", color = "blue")
+```
+
+En suivant les courbes de gauche à droite, on observe que plusieurs coefficients s’annulent lorsque la pénalisation augmente. Nous nous intéressons en particulier aux coefficients qui restent non nuls au niveau de la droite bleue.
+
+```{r}
+#| label: tbl-lasso
+#| tbl-cap: "Coefficients non nuls du LASSO au seuil retenu"
+
+coefficients_lasso <- as.matrix(coef(lasso_cv, s = "lambda.1se"))
+
+coefficients_lasso <- coefficients_lasso[coefficients_lasso != 0,
+                                         , drop = FALSE]
+
+knitr::kable(coefficients_lasso,
+             col.names = "Coefficient",
+             digits = 4)
+```
+
+En dehors de la constante, huit coefficients restent non nuls (@tbl-lasso). Deux d’entre eux correspondent aux niveaux 2 et 3 de l’activité physique. Nous retrouvons donc sept variables explicatives, comme pour le modèle BIC. Il reste à vérifier s’il s’agit des mêmes variables.
+
+Il faut également tenir compte du fait que les indicatrices ont été standardisées. Pour une indicatrice d’écart-type $s_j$, le passage de 0 à 1 correspond à une augmentation de $1/s_j$ de l’indicatrice réduite. On ne peut donc pas comparer directement son coefficient à celui du modèle BIC ajusté sur les données initiales.
+
+\clearpage
+
+# Comparaison des méthodes
+
+Nous comparons les variables retenues par les trois méthodes. Pour les variables qualitatives, nous distinguons les modalités afin de faire apparaître les différences liées au codage des indicatrices.
+
+```{r}
+#| label: tbl-selection
+#| tbl-cap: "Termes retenus par les trois méthodes, hors constante"
+termes <- colnames(X)
+retenu <- function(noms) ifelse(termes %in% noms, "Oui", "Non")
+selection <- data.frame(Terme = termes,
+                        AIC = retenu(names(coef(modele_AIC))),
+                        BIC = retenu(names(coef(modele_BIC))),
+                        LASSO = retenu(rownames(coefficients_lasso)))
+knitr::kable(selection, align = c("l", "c", "c", "c"))
+```
+
+L’AIC, le BIC et le LASSO retiennent l’âge, la pression systolique, le LDL, le statut tabagique, les antécédents familiaux et les niveaux 2 et 3 d’activité physique. On retrouve notamment les deux variables qualitatives qui intervenaient le plus dans la construction de l’axe 8 de l’ACM, à savoir le statut tabagique et les antécédents familiaux.
+
+## Poids et IMC
+
+Le LASSO retient l’IMC à la place du poids (@tbl-selection). Nous avions obtenu une corrélation de 0,817 entre ces deux variables lors de l’analyse descriptive. Le poids intervenant directement dans le calcul de l’IMC, ces deux variables apportent en partie la même information. Leur corrélation ne permet cependant pas de prévoir laquelle sera conservée par chaque méthode.
+
+## Niveau d’activité physique
+
+L’AIC et le BIC sélectionnent la variable dans son ensemble. Le LASSO pénalise séparément les coefficients des trois indicatrices et annule celui du niveau 1. Avec le codage utilisé, les niveaux 0 et 1 donnent donc la même probabilité estimée par le LASSO, toutes choses égales par ailleurs. Dans le modèle BIC, les odds estimées au niveau 1 sont inférieures de 44 % à celles du niveau 0.
+
+Nous conservons finalement le modèle BIC pour l’interprétation des odds ratios. La comparaison avec le LASSO fait ressortir les résultats communs aux trois méthodes ainsi que ceux qui dépendent du choix de la procédure. La validation croisée ayant servi à choisir la pénalisation du LASSO, elle ne permet pas à elle seule de départager les trois modèles en termes de prédiction sur de nouveaux individus.
